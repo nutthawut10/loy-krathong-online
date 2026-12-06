@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060b16" />
+  <title>คืนวันเพ็ญริมน้ำ | ลอยกระทงออนไลน์</title>
+  <meta name="description" content="แวะมาลอยกระทงออนไลน์ด้วยกันในคืนวันเพ็ญ เผาความเหนื่อยล้า เสี่ยงเซียมซีแสงจันทร์ และแชร์ Moment ที่ระลึก" />
+
+  <!-- Google Fonts: 100% Prompt Only -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Full-Viewport Interactive Moonlit River -->
+  <main id="scene" class="scene" aria-label="ฉากริมน้ำคืนวันลอยกระทง">
+    <canvas id="bgCanvas" aria-hidden="true"></canvas>
+    <div id="riverLayer" class="river-layer" aria-label="สายน้ำลอยกระทง"></div>
+    <div class="scene-vignette" aria-hidden="true"></div>
+  </main>
+
+  <!-- Minimal Corner-Anchored Header -->
+  <header id="hudHeader" class="hud-header" role="banner">
+    <div class="hud-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none">
+          <path d="M14 4C16.2 7.4 16.2 10.6 14 12.2C11.8 10.6 11.8 7.4 14 4Z" fill="#F5C97B" />
+          <path d="M5 17.5C8.2 14.5 11.4 15.2 14 18.5C16.6 15.2 19.8 14.5 23 17.5C20.4 21.6 17.3 23 14 23C10.7 23 7.6 21.6 5 17.5Z" stroke="#E8C98E" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <h1>คืนวันเพ็ญริมน้ำ</h1>
+        <p id="headerSubStatus">ท่าน้ำส่วนตัว • ลอยด้วยกัน 2 คน</p>
+      </div>
+    </div>
+
+    <!-- Dynamic 2-Slot or 4-Slot Room Indicator -->
+    <div id="hudPair" class="hud-pair" aria-label="สถานะกระทงในห้อง"></div>
+
+    <!-- Sleek Line-Icon Controls -->
+    <div class="hud-controls">
+      <!-- 1. Burn Bad Vibes Ritual -->
+      <button id="btnBurnModal" class="icon-btn" type="button" title="เผาเรื่องเหนื่อยๆ ทิ้งก่อนลอย" aria-label="เผาเรื่องเหนื่อยๆ ทิ้งก่อนลอย">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.5c2.5 3.5 5.5 6.2 5.5 10.5a5.5 5.5 0 1 1-11 0c0-2.6 1.4-4.9 3-6.8.4 1.8 1.6 2.8 2.5 2.8.5 0 1-1.2 0-6.5z" />
+        </svg>
+        <span class="icon-btn-label">ปล่อยทุกข์</span>
+      </button>
+
+      <!-- 2. Moonlit Fortune Slip -->
+      <button id="btnFortuneModal" class="icon-btn" type="button" title="เสี่ยงเซียมซีแสงจันทร์" aria-label="เสี่ยงเซียมซีแสงจันทร์">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="3" width="14" height="18" rx="2.5" />
+          <path d="M12 8l1.3 2.7L16 12l-2.7 1.3L12 16l-1.3-2.7L8 12l2.7-1.3L12 8z" />
+        </svg>
+        <span class="icon-btn-label">เซียมซี</span>
+      </button>
+
+      <!-- 3. Custom Inscribed Sky Lantern -->
+      <button id="btnLanternModal" class="icon-btn" type="button" title="เขียนคำอธิษฐานปล่อยโคมลอย" aria-label="เขียนคำอธิษฐานปล่อยโคมลอย">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 4.5h8l2 5-2 9H8l-2-9 2-5z" />
+          <path d="M9.5 18.5h5M12 14.5v2" />
+        </svg>
+        <span class="icon-btn-label">โคมลอย</span>
+      </button>
+
+      <!-- 4. Share Moment & Invite Studio -->
+      <button id="btnMomentModal" class="icon-btn icon-btn-accent" type="button" title="แชร์ Moment & ชวนเพื่อน" aria-label="แชร์ Moment & ชวนเพื่อน">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="5" width="18" height="14" rx="3" />
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M17.5 8.5h.01" />
+        </svg>
+        <span id="btnMomentLabel" class="icon-btn-label">แชร์ Moment</span>
+      </button>
+
+      <!-- 4.5 Live Sky & River Mood Switcher -->
+      <button id="btnMoodCycle" class="icon-btn icon-btn-round" type="button" title="สลับโทนท้องฟ้าและสายน้ำ (คืนเพ็ญสีทอง)" aria-label="สลับโทนบรรยากาศฉากหลัง">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          <path d="M17.5 4.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6.6-1.7z" />
+        </svg>
+      </button>
+
+      <!-- 5. Sound Mixer Button -->
+      <div class="sound-control-wrap">
+        <button id="btnSound" class="icon-btn icon-btn-round" type="button" aria-label="ตั้งค่าเสียงบรรยากาศ" aria-expanded="false" title="เสียงบรรยากาศริมน้ำ">
+          <svg id="iconSoundOff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path d="M22 9l-6 6M16 9l6 6" />
+          </svg>
+          <svg id="iconSoundOn" class="is-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+        </button>
+
+        <!-- Procedural Soundscape Mixer Popover -->
+        <div id="soundMixerPopover" class="mixer-popover" role="dialog" aria-label="ปรับแต่งเสียงบรรยากาศ" aria-hidden="true">
+          <div class="mixer-head">
+            <span>เสียงบรรยากาศริมน้ำ</span>
+            <button id="btnToggleMasterSound" type="button" class="mixer-master-btn">เปิดเสียง</button>
+          </div>
+          <label class="mixer-layer">
+            <span>พิณแก้วคืนเพ็ญ</span>
+            <input id="volMusic" type="range" min="0" max="100" value="75" />
+          </label>
+          <label class="mixer-layer">
+            <span>สายน้ำกระทบฝั่ง</span>
+            <input id="volWater" type="range" min="0" max="100" value="55" />
+          </label>
+          <label class="mixer-layer">
+            <span>กระดิ่งลมยามค่ำ</span>
+            <input id="volChime" type="range" min="0" max="100" value="50" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 6. Zen Cinema View Button -->
+      <button id="btnZenMode" class="icon-btn icon-btn-round" type="button" title="โหมดชมวิวเต็มจอ (ซ่อนเมนู)" aria-label="โหมดชมวิวเต็มจอ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Subtle Interactive Guide -->
+  <div id="skyHint" class="guide-pill" aria-hidden="true">
+    <span id="skyHintText">แตะท้องฟ้าเพื่อจุดพลุ • ลากนิ้วบนผิวน้ำเพื่อสร้างระลอกคลื่น</span>
+  </div>
+
+  <!-- Floating Quick Atmosphere Effects Dock (Left-Bottom / Above CTA) -->
+  <div id="quickMagicDock" class="quick-magic-dock" aria-label="สร้างบรรยากาศพิเศษร่วมกัน">
+    <div id="floatWishTray" class="float-wish-tray" role="dialog" aria-label="ส่งคำอวยพรสดขึ้นจอทั้งสองฝั่ง" aria-hidden="true">
+      <div class="float-tray-head">
+        <span class="float-tray-live-dot" aria-hidden="true"></span>
+        <span>ส่งคำอวยพรสด • เห็นพร้อมกันทั้งห้อง</span>
+      </div>
+      <div class="float-wish-chips">
+        <button type="button" class="float-wish-opt" data-float-wish="ขอให้สมหวังนะ">ขอให้สมหวังนะ</button>
+        <button type="button" class="float-wish-opt" data-float-wish="ปีนี้ใจดีกับเรานะ">ปีนี้ใจดีกับเรานะ</button>
+        <button type="button" class="float-wish-opt" data-float-wish="สาธุ ขอให้ปังๆ">สาธุ ขอให้ปังๆ</button>
+        <button type="button" class="float-wish-opt" data-float-wish="ยิ้มเยอะๆ นะ">ยิ้มเยอะๆ นะ</button>
+        <button type="button" class="float-wish-opt" data-float-wish="เก่งมากเลยปีนี้">เก่งมากเลยปีนี้</button>
+      </div>
+      <form id="floatWishForm" class="float-wish-form" novalidate>
+        <input
+          id="inputFloatWish"
+          type="text"
+          class="float-wish-input"
+          maxlength="60"
+          placeholder="พิมพ์คำอวยพรสดๆ ให้เพื่อนเห็น..."
+          autocomplete="off"
+        />
+        <button id="btnCancelFloatEdit" type="button" class="float-wish-cancel is-hidden" aria-label="ยกเลิกการแก้ไข">ยกเลิก</button>
+        <button id="btnFloatWishSend" type="submit" class="float-wish-send">ส่ง</button>
+      </form>
+      <div id="floatWishMyList" class="float-my-list is-hidden" aria-label="ข้อความคำอวยพรของคุณ"></div>
+    </div>
+    <button id="btnQuickStar" class="magic-pill" type="button" title="ส่งดาวตกอธิษฐานข้ามท้องฟ้า">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <path d="M3 15L14 4M15 3l.8 2.2L18 6l-2.2.8L15 9l-.8-2.2L12 6l2.2-.8L15 3z" />
+      </svg>
+      <span>ดาวตก</span>
+    </button>
+    <button id="btnQuickPetals" class="magic-pill" type="button" title="โปรยกลีบดอกไม้เหนือสายน้ำ">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 3c3 3 4 6.5 0 9.5C6 9.5 7 6 10 3zM5 13c2.2 1.2 4.5 1.2 6.5 0" />
+      </svg>
+      <span>กลีบไม้</span>
+    </button>
+    <button id="btnFirework" class="magic-pill" type="button" title="จุดพลุเฉลิมฉลองชุดใหญ่">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <path d="M10 2v3M10 15v3M2 10h3M15 10h3M4.3 4.3l2.1 2.1M13.6 13.6l2.1 2.1M4.3 15.7l2.1-2.1M13.6 6.4l2.1-2.1" />
+      </svg>
+      <span>จุดพลุ</span>
+    </button>
+    <button id="btnQuickCountdown" class="magic-pill" type="button" title="นับถอยหลัง 3-2-1 ฉลองพร้อมกันทั้งห้อง">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10" cy="11" r="6.5" />
+        <path d="M10 7.5V11l2.4 1.6M8 2.5h4" />
+      </svg>
+      <span>3-2-1</span>
+    </button>
+    <button id="btnQuickFloatWish" class="magic-pill" type="button" aria-expanded="false" title="ส่งคำอวยพรลอยขึ้นฟ้าสดๆ">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5c0-3.6 3.1-6.5 7-6.5s7 2.9 7 6.5-3.1 6.5-7 6.5c-1.1 0-2.2-.2-3.2-.7L3.5 17l.9-2.8A6.2 6.2 0 0 1 3 10.5z" />
+      </svg>
+      <span>ส่งคำพร</span>
+    </button>
+  </div>
+
+  <!-- Synced 3-2-1 Celebration Countdown Overlay -->
+  <div id="countdownOverlay" class="countdown-overlay" aria-live="assertive" aria-hidden="true">
+    <div id="countdownNum" class="countdown-num">3</div>
+    <p id="countdownSub" class="countdown-sub">เตรียมอธิษฐานพร้อมกันทั้งห้อง</p>
+  </div>
+
+  <!-- Live Floating Wishes Layer -->
+  <div id="floatingWishesLayer" class="floating-wishes-layer" aria-hidden="true"></div>
+
+  <!-- Zen Mode Exit Pill -->
+  <button id="btnExitZen" class="zen-exit-pill is-hidden" type="button">
+    แสดงเมนูกลับคืน
+  </button>
+
+  <!-- Bottom Action Bar -->
+  <div id="bottomBar" class="bottom-bar">
+    <button id="btnPrimaryAction" class="btn-main-cta" type="button">
+      <span class="btn-sheen" aria-hidden="true"></span>
+      <span id="primaryActionLabel">สร้างกระทงใบแรก</span>
+      <svg class="cta-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 10h12M11 5l5 5-5 5" />
+      </svg>
+    </button>
+    <button id="btnSecondaryAction" class="btn-sub-cta is-hidden" type="button">
+      <span id="secondaryActionLabel">วางใบที่ 2 เอง</span>
+    </button>
+  </div>
+
+  <!-- Live-Tracked Krathong Wish Card -->
+  <div id="wishPopover" class="wish-card" role="dialog" aria-live="polite" aria-hidden="true">
+    <button id="btnClosePopover" class="card-close" type="button" aria-label="ปิดการ์ดข้อความ">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <path d="M5 5l10 10M15 5L5 15" />
+      </svg>
+    </button>
+    <div class="wish-card-meta">
+      <span id="popoverSlotTag" class="meta-tag">กระทงใบที่ 1</span>
+      <span id="popoverBadge" class="meta-style">กระทงใบตอง</span>
+    </div>
+    <p id="popoverWish" class="wish-card-body">“ขอให้ปีนี้มีแต่เรื่องดีๆ เข้ามานะ”</p>
+    <button id="popoverFortuneBtn" type="button" class="wish-fortune-card is-hidden" aria-label="เปิดอ่านข้อความเซียมซีฉบับเต็ม">
+      <div class="wish-fortune-head">
+        <span id="popoverFortuneBadge" class="wish-fortune-title"></span>
+        <span id="popoverFortuneAction" class="wish-fortune-cta">อ่านทั้งหมด →</span>
+      </div>
+      <p id="popoverFortuneSnippet" class="wish-fortune-snippet"></p>
+    </button>
+    <div class="wish-card-footer">
+      <span id="popoverAuthor" class="wish-card-author">จาก เราเอง</span>
+      <div class="wish-card-actions">
+        <button id="btnEditSlot" class="mini-action-btn" type="button" title="แก้ไขกระทงใบนี้" aria-label="แก้ไขกระทงใบนี้">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.5 3.5l3 3L6 17H3v-3L13.5 3.5z" />
+          </svg>
+        </button>
+        <button id="btnCheerReact" class="btn-cheer" type="button">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 2l2.1 5.4L17.5 9l-5.4 1.6L10 16l-2.1-5.4L2.5 9l5.4-1.6L10 2z" />
+          </svg>
+          <span>ส่งกำลังใจ</span>
+          <span id="popoverCheers" class="cheer-count">1</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mini Reply Notes attached to this Krathong -->
+    <div id="popoverRepliesWrap" class="wish-replies-wrap">
+      <div id="popoverRepliesList" class="wish-replies-list"></div>
+      <form id="replyForm" class="wish-reply-form" novalidate>
+        <input
+          id="inputReplyText"
+          type="text"
+          class="wish-reply-input"
+          maxlength="80"
+          placeholder="ฝากโน้ตสั้นๆ ตอบกลับเพื่อน..."
+          autocomplete="off"
+        />
+        <button id="btnSendReply" type="submit" class="wish-reply-send">ส่ง</button>
+      </form>
+    </div>
+
+    <div id="popoverArrow" class="wish-card-arrow" aria-hidden="true"></div>
+  </div>
+
+  <!-- Mandatory Room Lobby Gate (Create Room or Join by Code before floating) -->
+  <div id="roomLobbyOverlay" class="lobby-backdrop" role="dialog" aria-modal="true" aria-labelledby="lobbyTitle" aria-hidden="true">
+    <div class="lobby-card">
+      <div class="lobby-emblem" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none">
+          <path d="M14 4C16.2 7.4 16.2 10.6 14 12.2C11.8 10.6 11.8 7.4 14 4Z" fill="#F5C97B" />
+          <path d="M5 17.5C8.2 14.5 11.4 15.2 14 18.5C16.6 15.2 19.8 14.5 23 17.5C20.4 21.6 17.3 23 14 23C10.7 23 7.6 21.6 5 17.5Z" stroke="#E8C98E" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <span class="intro-kicker">LOY KRATHONG • PRIVATE ROOM</span>
+      <h2 id="lobbyTitle" class="lobby-title">เลือกห้องลอยกระทงก่อนเริ่มลอย</h2>
+      <p class="lobby-desc">สร้างห้องส่วนตัวเพื่อรับรหัสชวนเพื่อน หรือกรอกรหัส 5 หลักเพื่อเข้าห้องที่มีอยู่แล้ว</p>
+
+      <div class="segmented-tabs lobby-tabs" role="tablist" aria-label="เลือกวิธีเข้าห้อง">
+        <button type="button" id="tabLobbyCreate" class="seg-tab active" role="tab" aria-selected="true">
+          <span class="seg-title">สร้างห้องใหม่</span>
+          <span class="seg-meta">รับลิงก์ชวนเพื่อน</span>
+        </button>
+        <button type="button" id="tabLobbyJoin" class="seg-tab" role="tab" aria-selected="false">
+          <span class="seg-title">เข้าด้วยรหัสห้อง</span>
+          <span class="seg-meta">รหัส 5 หลัก</span>
+        </button>
+      </div>
+
+      <!-- Lobby Panel 1: Create Room -->
+      <form id="lobbyCreateForm" class="lobby-form" novalidate>
+        <div class="field-block">
+          <label class="field-label" for="lobbyRoomName">ตั้งชื่อห้องของคุณ (ไม่บังคับ)</label>
+          <input
+            id="lobbyRoomName"
+            type="text"
+            class="field-input"
+            maxlength="40"
+            placeholder="เช่น ริมน้ำคืนวันเพ็ญ, แก๊งเรา 4 คน..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="field-block">
+          <span class="field-label" id="lobbyCapLabel">รูปแบบห้องลอยกระทง</span>
+          <div id="lobbyCapacityGroup" class="lobby-mode-grid" role="radiogroup" aria-labelledby="lobbyCapLabel">
+            <button type="button" class="lobby-mode-card active" data-capacity="2" role="radio" aria-checked="true">
+              <span class="lobby-mode-badge">1 ต่อ 1</span>
+              <strong>2 กระทง</strong>
+              <small>ลอยคู่กับเพื่อนสนิท</small>
+            </button>
+            <button type="button" class="lobby-mode-card" data-capacity="4" role="radio" aria-checked="false">
+              <span class="lobby-mode-badge">2 ต่อ 2</span>
+              <strong>4 กระทง</strong>
+              <small>ลอย 2 คู่ / แก๊ง 4 คน</small>
+            </button>
+          </div>
+        </div>
+
+        <p id="lobbyCreateError" class="field-error" role="alert"></p>
+
+        <button id="btnLobbyCreate" type="submit" class="btn-submit-launch">
+          <span class="btn-sheen" aria-hidden="true"></span>
+          <span id="lobbyCreateBtnText">สร้างห้องและเข้าสู่ท่าน้ำ</span>
+        </button>
+      </form>
+
+      <!-- Lobby Panel 2: Join Room by Code -->
+      <form id="lobbyJoinForm" class="lobby-form is-hidden" novalidate>
+        <div class="field-block">
+          <label class="field-label" for="lobbyJoinCode">กรอกรหัสห้อง 5 หลักจากเพื่อนหรือผู้ดูแล</label>
+          <input
+            id="lobbyJoinCode"
+            type="text"
+            class="field-input lobby-code-input"
+            maxlength="8"
+            placeholder="เช่น A7K2M"
+            autocomplete="off"
+          />
+        </div>
+
+        <p id="lobbyJoinError" class="field-error" role="alert"></p>
+
+        <button id="btnLobbyJoin" type="submit" class="btn-submit-launch">
+          <span class="btn-sheen" aria-hidden="true"></span>
+          <span id="lobbyJoinBtnText">เข้าห้องลอยกระทง</span>
+        </button>
+      </form>
+
+      <div class="lobby-footer">
+        <a href="/admin" class="btn-admin-link">สำหรับผู้ดูแล: จัดการห้องทั้งหมด (Admin) →</a>
+        <span class="dev-credit-inline">dev. by Quety Nutthawut</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Invitation Intro Card (For Friend Opening Link) -->
+  <div id="inviteIntroOverlay" class="intro-backdrop" role="dialog" aria-modal="true" aria-labelledby="inviteIntroTitle" aria-hidden="true">
+    <div class="intro-card">
+      <div class="intro-moon-graphic" aria-hidden="true">
+        <div class="intro-moon-halo"></div>
+        <div class="intro-moon-disc"></div>
+      </div>
+      <span class="intro-kicker">LOY KRATHONG • PRIVATE PIER</span>
+      <h2 id="inviteIntroTitle">แวะมาลอยกระทงด้วยกันนะ</h2>
+      <p id="inviteIntroMessage" class="intro-desc">
+        คืนนี้มีกระทงใบหนึ่งลอยรออยู่ที่ท่าน้ำ มาเลือกกระทงของเธอแล้วปล่อยลงน้ำข้างๆ กันนะ
+      </p>
+      <button id="btnAcceptInvite" class="btn-main-cta intro-cta" type="button">
+        <span class="btn-sheen" aria-hidden="true"></span>
+        <span>เข้าสู่ท่าน้ำริมจันทร์</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 1. Krathong Studio Modal -->
+  <div id="creatorModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="creatorTitle" aria-hidden="true">
+    <div class="modal-sheet studio-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+
+      <div class="sheet-header">
+        <div>
+          <h2 id="creatorTitle">จัดกระทงของคุณ</h2>
+          <p class="sheet-sub">เลือกวัสดุ ดอกไม้ และเขียนคำอธิษฐานก่อนปล่อยลงน้ำ</p>
+        </div>
+        <button id="btnCloseCreator" class="card-close" type="button" aria-label="ปิดหน้าต่าง">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5 5l10 10M15 5L5 15" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="slotTabsContainer" class="segmented-tabs" role="tablist" aria-label="เลือกใบกระทง"></div>
+
+      <div class="studio-layout">
+        <div id="previewStage" class="studio-preview">
+          <div class="preview-moon" aria-hidden="true"></div>
+          <div class="preview-water" aria-hidden="true">
+            <div class="preview-ring preview-ring-1"></div>
+            <div class="preview-ring preview-ring-2"></div>
+          </div>
+          <div id="krathongPreview" class="preview-krathong"></div>
+          <div class="preview-footer-bar">
+            <div class="preview-meta-text">
+              <span id="previewStyleName">กระทงใบตอง</span>
+              <span class="meta-dot">•</span>
+              <span id="previewFlowerName">ดอกดาวเรือง</span>
+            </div>
+            <button id="btnRandomize" class="btn-shuffle" type="button" title="สุ่มจับคู่แบบกระทง">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 3h-3.5a4 4 0 0 0-3.2 1.6L5.5 11.4A4 4 0 0 1 2.3 13H2M16 17h-3.5a4 4 0 0 1-3.2-1.6L8.2 13.8M14 1l2 2-2 2M14 15l2 2-2 2" />
+              </svg>
+              <span>สุ่มแบบ</span>
+            </button>
+          </div>
+        </div>
+
+        <form id="krathongForm" class="studio-form" novalidate>
+          <div class="field-block">
+            <span class="field-label" id="labelStyle">ฐานกระทง</span>
+            <div id="styleOptions" class="style-Miniature-grid" role="radiogroup" aria-labelledby="labelStyle"></div>
+          </div>
+
+          <div class="field-row-split">
+            <div class="field-block">
+              <span class="field-label" id="labelFlower">ดอกไม้แซม</span>
+              <div id="flowerOptions" class="chip-group" role="radiogroup" aria-labelledby="labelFlower"></div>
+            </div>
+
+            <div class="field-block">
+              <span class="field-label" id="labelCandle">โทนแสงเทียน</span>
+              <div id="candleOptions" class="swatch-group" role="radiogroup" aria-labelledby="labelCandle"></div>
+            </div>
+          </div>
+
+          <div class="field-block">
+            <label id="labelInputName" class="field-label" for="inputName">ชื่อผู้ลอย</label>
+            <input
+              id="inputName"
+              type="text"
+              class="field-input"
+              maxlength="28"
+              placeholder="ใส่ชื่อเล่นของคุณ..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="field-block">
+            <div class="field-label-row">
+              <label id="labelInputWish" class="field-label" for="inputWish">คำอธิษฐาน หรือคำอวยพรดีๆ</label>
+              <span id="wishCharCount" class="char-counter">0/150</span>
+            </div>
+            <textarea
+              id="inputWish"
+              class="field-textarea"
+              rows="2"
+              maxlength="150"
+              placeholder="เขียนคำอธิษฐาน หรือเลือกประโยคด้านล่าง..."
+              required
+            ></textarea>
+            <p id="wishError" class="field-error" role="alert"></p>
+
+            <div class="wish-helper-box" aria-label="ระบบช่วยเพิ่มคำอวยพร">
+              <div class="wish-helper-head">
+                <span class="wish-helper-title">ช่วยคิดคำอวยพร</span>
+                <div class="wish-helper-tools">
+                  <button id="btnAppendBlessing" type="button" class="wish-tool-btn" title="เติมประโยคอวยพรต่อท้ายข้อความเดิม">+ เติมคำอวยพร</button>
+                  <button id="btnInspireWish" type="button" class="wish-tool-btn wish-tool-gold" title="สุ่มคำอวยพรใหม่">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M10 2l1.6 4.4L16 8l-4.4 1.6L10 14l-1.6-4.4L4 8l4.4-1.6L10 2z" />
+                    </svg>
+                    <span>สุ่มคำอวยพร</span>
+                  </button>
+                </div>
+              </div>
+              <div id="wishCategoryTabs" class="wish-cat-tabs" role="tablist" aria-label="หมวดคำอวยพร"></div>
+              <div id="wishPresetList" class="preset-wishes" aria-label="ตัวเลือกคำอธิษฐาน"></div>
+            </div>
+          </div>
+
+          <label id="secretLockRow" class="switch-row" for="inputSecretLock">
+            <input id="inputSecretLock" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span class="switch-copy">
+              <strong>รอเปิดอ่านคำอวยพรพร้อมกัน</strong>
+              <small>ซ่อนข้อความไว้ก่อน แล้วปลดล็อกอัตโนมัติเมื่อเพื่อนลอยกระทงใบที่ 2 เสร็จ</small>
+            </span>
+          </label>
+
+          <button type="submit" id="btnSubmitKrathong" class="btn-submit-launch">
+            <span class="btn-sheen" aria-hidden="true"></span>
+            <span id="submitKrathongText">ปล่อยกระทงลงสู่สายน้ำ</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. SHARE MOMENT STUDIO & INVITE MODAL -->
+  <div id="momentModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="momentModalTitle" aria-hidden="true">
+    <div class="modal-sheet moment-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="momentModalTitle">แชร์ Moment & ชวนเพื่อน</h2>
+          <p class="sheet-sub">ออกแบบภาพที่ระลึกระดับคมชัดสูงสำหรับลง IG Story / LINE หรือส่งลิงก์ชวนเพื่อนมาลอยข้างกัน</p>
+        </div>
+        <button id="btnCloseMomentModal" class="card-close" type="button" aria-label="ปิดหน้าต่าง">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5 5l10 10M15 5L5 15" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Mode Switcher inside Moment Modal -->
+      <div class="segmented-tabs moment-mode-tabs" role="tablist">
+        <button type="button" id="tabModeMoment" class="seg-tab active" role="tab" aria-selected="true">
+          <span class="seg-title">ภาพ Moment</span>
+          <span class="seg-meta">Story • Postcard</span>
+        </button>
+        <button type="button" id="tabModeInvite" class="seg-tab" role="tab" aria-selected="false">
+          <span class="seg-title">ลิงก์ชวนเพื่อน</span>
+          <span class="seg-meta">ส่งต่อในแชท</span>
+        </button>
+      </div>
+
+      <!-- Panel A: Share Moment Studio -->
+      <div id="panelMomentStudio" class="moment-studio-grid">
+        <div class="moment-preview-col">
+          <div id="postcardTiltWrap" class="moment-canvas-stage">
+            <canvas id="keepsakeCanvas" width="1080" height="1920" aria-label="ตัวอย่างภาพ Moment"></canvas>
+          </div>
+        </div>
+
+        <div class="moment-controls-col">
+          <div class="field-block">
+            <span class="field-label">สัดส่วนภาพ (Format)</span>
+            <div id="momentFormatGroup" class="chip-group">
+              <button type="button" class="choice-chip active" data-format="story">IG Story (9:16)</button>
+              <button type="button" class="choice-chip" data-format="postcard">Postcard (4:5)</button>
+              <button type="button" class="choice-chip" data-format="polaroid">Polaroid Film</button>
+            </div>
+          </div>
+
+          <div class="field-block">
+            <span class="field-label">โทนสีบรรยากาศ (Mood)</span>
+            <div id="momentThemeGroup" class="chip-group">
+              <button type="button" class="choice-chip active" data-theme="midnight">
+                <span class="color-pip" style="background:#f3d497;"></span>คืนเพ็ญสีทอง
+              </button>
+              <button type="button" class="choice-chip" data-theme="celadon">
+                <span class="color-pip" style="background:#7dd3fc;"></span>น้ำเงินหยกแสงดาว
+              </button>
+              <button type="button" class="choice-chip" data-theme="twilight">
+                <span class="color-pip" style="background:#c084fc;"></span>ม่วงสนธยา
+              </button>
+            </div>
+          </div>
+
+          <div class="field-block">
+            <label class="field-label" for="inputMomentCaption">ข้อความแคปชันสั้นๆ บนภาพ</label>
+            <input
+              id="inputMomentCaption"
+              type="text"
+              class="field-input"
+              maxlength="44"
+              value="คืนวันเพ็ญริมน้ำ • ลอยเคราะห์รับเรื่องดีๆ"
+              placeholder="เช่น ลอยกระทงด้วยกันปีนี้..."
+              autocomplete="off"
+            />
+          </div>
+
+          <label class="switch-row" for="toggleShowWishesOnCard">
+            <input id="toggleShowWishesOnCard" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span class="switch-copy">
+              <strong>แสดงข้อความคำอธิษฐานบนภาพ</strong>
+              <small>ปิดสวิตช์นี้ได้ หากอยากโพสต์ลง Story แบบเก็บคำอธิษฐานไว้รู้กันแค่ 2 คน</small>
+            </span>
+          </label>
+
+          <div class="moment-action-stack">
+            <button id="btnNativeShareMoment" type="button" class="btn-submit-launch">
+              <span class="btn-sheen" aria-hidden="true"></span>
+              <span>แชร์ลง Story / ส่งเข้าแชททันที</span>
+            </button>
+            <div class="moment-secondary-btns">
+              <button id="btnDownloadCard" type="button" class="btn-outline-gold">
+                ดาวน์โหลดภาพชัดสูง (PNG)
+              </button>
+              <button id="btnCopyCardImage" type="button" class="btn-outline-gold">
+                คัดลอกรูปภาพลงคลิปบอร์ด
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel B: Invite Friend Link & Room Code Join -->
+      <div id="panelInviteLink" class="invite-pane-wrap is-hidden">
+        <div class="share-pane">
+          <div id="activeRoomBanner" class="active-room-banner is-hidden">
+            <div>
+              <span id="activeRoomLabel" class="active-room-title">ห้องลอยกระทง</span>
+              <span id="activeRoomMeta" class="active-room-meta">รหัส • 2 ต่อ 2</span>
+            </div>
+            <button id="btnLeaveAdminRoom" type="button" class="btn-leave-room">ออกจากห้อง</button>
+          </div>
+
+          <h3 id="invitePaneTitle" class="pane-title">ส่งลิงก์ชวนเพื่อนมาลอยด้วยกัน</h3>
+          <p id="invitePaneDesc" class="pane-desc">
+            เมื่อเพื่อนกดเปิดลิงก์ จะเห็นการ์ดทักทายและกระทงของคุณลอยรออยู่ริมน้ำ สามารถจัดกระทงของตัวเองมาลอยข้างกันได้ทันที
+          </p>
+
+          <div id="partnerNameFieldBlock" class="field-block">
+            <label class="field-label" for="inputPartnerInviteName">ระบุชื่อเพื่อนปลายทางในลิงก์ (เพื่อนไม่ต้องกรอกชื่อซ้ำ)</label>
+            <input
+              id="inputPartnerInviteName"
+              type="text"
+              class="field-input"
+              maxlength="28"
+              placeholder="เช่น มายด์, แพรว, เฟิร์น..."
+              autocomplete="off"
+            />
+            <p id="invitePersonalPreview" class="invite-personal-preview is-hidden"></p>
+          </div>
+
+          <div class="copy-bar">
+            <input id="shareUrlOutput" type="text" class="field-input copy-url-input" readonly aria-label="ลิงก์ท่าน้ำส่วนตัว" />
+            <button id="btnCopyInviteLink" type="button" class="btn-copy">
+              คัดลอกลิงก์ห้อง
+            </button>
+          </div>
+
+          <!-- Instant Room QR Code Card -->
+          <div id="inviteQrBox" class="invite-qr-box">
+            <canvas id="inviteQrCanvas" width="180" height="180" aria-label="QR Code ชวนเข้าห้องลอยกระทง"></canvas>
+            <div class="invite-qr-info">
+              <strong id="inviteQrCaption">สแกน QR เพื่อเข้าห้องทันที</strong>
+              <p>ให้เพื่อนยกกล้องสแกนจากหน้าจอนี้ หรือบันทึกส่งเข้าแชทได้เลย</p>
+              <button id="btnDownloadQr" type="button" class="btn-outline-gold btn-qr-dl">บันทึกภาพ QR (PNG)</button>
+            </div>
+          </div>
+
+          <p id="liveSyncBadge" class="sync-status-text">
+            รองรับทั้งส่งลิงก์ข้ามมือถือ และผลัดกันจัดกระทงบนหน้าจอเดียวกัน
+          </p>
+
+          <div class="pane-divider"></div>
+
+          <!-- Join Admin Room by Code -->
+          <div class="field-block">
+            <label class="field-label" for="inputJoinCode">มีรหัสห้องจากผู้ดูแล? กรอกรหัส 5 หลักเพื่อเข้าห้อง</label>
+            <div class="copy-bar">
+              <input
+                id="inputJoinCode"
+                type="text"
+                class="field-input join-code-input"
+                maxlength="8"
+                placeholder="เช่น A7K2M"
+                autocomplete="off"
+              />
+              <button id="btnJoinByCode" type="button" class="btn-outline-gold btn-join-code">
+                เข้าห้องนี้
+              </button>
+            </div>
+            <p id="joinCodeError" class="field-error" role="alert"></p>
+          </div>
+
+          <div class="pane-footer-links">
+            <button id="btnResetRiver" type="button" class="btn-text-danger">
+              ล้างข้อมูลท่าน้ำเพื่อเริ่มต้นใหม่
+            </button>
+            <a href="/admin" class="btn-admin-link">จัดการห้อง (Admin) →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. LET IT GO — BURN AWAY BAD VIBES RITUAL MODAL -->
+  <div id="burnModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="burnModalTitle" aria-hidden="true">
+    <div class="modal-sheet compact-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="burnModalTitle">เผาเรื่องเหนื่อยๆ ทิ้งไปกับคืนเพ็ญ</h2>
+          <p class="sheet-sub">เขียนเรื่องเครียดหรือความเหนื่อยล้าของปีนี้ลงบนกระดาษสา แล้วเผาให้สลายเป็นละอองดาว</p>
+        </div>
+        <button id="btnCloseBurnModal" class="card-close" type="button" aria-label="ปิดหน้าต่าง">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5 5l10 10M15 5L5 15" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="burn-stage-wrap">
+        <canvas id="burnCanvas" width="520" height="280" aria-hidden="true"></canvas>
+        <div id="burnPaperCard" class="mulberry-paper">
+          <span class="paper-kicker">สะเดาะเคราะห์ • ปล่อยวาง</span>
+          <textarea
+            id="inputBurnText"
+            class="paper-textarea"
+            rows="3"
+            maxlength="110"
+            placeholder="พิมพ์เรื่องที่อยากทิ้งไปจากปีนี้..."
+          ></textarea>
+        </div>
+        <div id="burnSuccessMsg" class="burn-after-msg is-hidden">
+          <p>ความเหนื่อยล้าสลายกลายเป็นละอองดาวแล้ว</p>
+          <small>ขอให้หลังจากนี้ใจเบาขึ้น และมีแต่เรื่องสบายใจเข้ามานะ</small>
+        </div>
+      </div>
+
+      <div class="preset-wishes burn-presets">
+        <button type="button" class="preset-chip burn-chip" data-worry="ความเหนื่อยล้าจากการทำงานและเรื่องกดดันตัวเองตลอดปี">ความเหนื่อยและกดดันตัวเอง</button>
+        <button type="button" class="preset-chip burn-chip" data-worry="เรื่องคิดมากตอนดึกๆ และความกังวลที่ยังมาไม่ถึง">เรื่องเก็บมาคิดมาก</button>
+        <button type="button" class="preset-chip burn-chip" data-worry="ความผิดหวังและพลังงานลบๆ ที่ผ่านมาในปีนี้">พลังงานลบและความผิดหวัง</button>
+      </div>
+
+      <button id="btnTriggerBurn" type="button" class="btn-submit-launch">
+        <span class="btn-sheen" aria-hidden="true"></span>
+        <span id="burnBtnText">จุดเทียนเผาทิ้งให้สลายไป</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 4. MOONLIT FORTUNE SLIP MODAL (เซียมซีแสงจันทร์) -->
+  <div id="fortuneModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="fortuneModalTitle" aria-hidden="true">
+    <div class="modal-sheet compact-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="fortuneModalTitle">เซียมซีแสงจันทร์</h2>
+          <p id="fortuneModalSub" class="sheet-sub">ตั้งจิตอธิษฐานสั้นๆ แล้วเขย่ารับคำอวยพรประจำปีหน้าติดตัวกลับไป</p>
+        </div>
+        <button id="btnCloseFortuneModal" class="card-close" type="button" aria-label="ปิดหน้าต่าง">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5 5l10 10M15 5L5 15" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="fortune-stage">
+        <!-- Shaking Cylinder Graphic -->
+        <div id="fortuneTubeWrap" class="fortune-tube-box">
+          <div id="fortuneCylinder" class="fortune-cylinder" aria-hidden="true">
+            <div class="sticks-bundle">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="tube-body">เซียมซี</div>
+          </div>
+          <p class="tube-hint">กดปุ่มด้านล่างเพื่อเขย่าติ้วรับคำทำนายดีๆ</p>
+        </div>
+
+        <!-- Revealed Fortune Slip Card -->
+        <div id="fortuneResultCard" class="fortune-slip-card is-hidden">
+          <div class="fortune-card-top">
+            <span id="fortuneNumber" class="fortune-num">ใบที่ ๙</span>
+            <span id="fortuneOwnerChip" class="fortune-owner-chip is-hidden"></span>
+          </div>
+          <h3 id="fortuneTitle" class="fortune-heading">จันทร์เพ็ญส่องทางสว่าง</h3>
+          <div class="fortune-ornament" aria-hidden="true"></div>
+          <p id="fortuneMeaning" class="fortune-text"></p>
+          <div class="fortune-lucky-row">
+            <span id="fortuneKeyword" class="fortune-tag">พลังบวก • โอกาสใหม่</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="fortune-actions">
+        <button id="btnShakeFortune" type="button" class="btn-submit-launch">
+          <span class="btn-sheen" aria-hidden="true"></span>
+          <span id="shakeFortuneText">เขย่าเซียมซีรับคำอวยพร</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. CUSTOM SKY LANTERN WISH MODAL -->
+  <div id="lanternModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="lanternModalTitle" aria-hidden="true">
+    <div class="modal-sheet compact-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h2 id="lanternModalTitle">ปล่อยโคมลอยสลักข้อความ</h2>
+          <p class="sheet-sub">เขียนคำขอพรสั้นๆ บนโคมไฟ แล้วปล่อยให้ลอยขึ้นสู่หมู่ดาวพร้อมกัน</p>
+        </div>
+        <button id="btnCloseLanternModal" class="card-close" type="button" aria-label="ปิดหน้าต่าง">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <path d="M5 5l10 10M15 5L5 15" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="lanternForm" class="lantern-form">
+        <div class="field-block">
+          <div class="field-label-row">
+            <label class="field-label" for="inputLanternText">ข้อความบนโคมลอย</label>
+            <span id="lanternCharCount" class="char-counter">0/36</span>
+          </div>
+          <input
+            id="inputLanternText"
+            type="text"
+            class="field-input"
+            maxlength="36"
+            placeholder="เช่น ขอให้ได้ไปเที่ยวที่ที่อยากไป, สุขภาพดี..."
+            autocomplete="off"
+            required
+          />
+          <div class="preset-wishes">
+            <button type="button" class="preset-chip lantern-chip" data-lantern="ขอให้ปีหน้ามีแต่รอยยิ้ม">ปีหน้ามีแต่รอยยิ้ม</button>
+            <button type="button" class="preset-chip lantern-chip" data-lantern="งานปัง เงินไหลมาเทมา">งานปัง เงินเข้ารัวๆ</button>
+            <button type="button" class="preset-chip lantern-chip" data-lantern="สุขภาพแข็งแรง ไม่ปวดหลัง">สุขภาพดี ไม่ปวดหลัง</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-submit-launch">
+          <span class="btn-sheen" aria-hidden="true"></span>
+          <span>จุดไฟและปล่อยโคมขึ้นสู่ท้องฟ้า</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Minimal Developer Credit -->
+  <footer class="dev-credit" aria-label="ผู้พัฒนา">dev. by Quety Nutthawut</footer>
+
+  <!-- Minimal Toast Notification -->
+  <div id="toast" class="toast-pill" role="status" aria-live="polite" aria-hidden="true"></div>
+
+  <script src="krathong-svg.js"></script>
+  <script src="audio.js"></script>
+  <script src="qr.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

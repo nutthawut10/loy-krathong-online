@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060b16" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>จัดการห้องลอยกระทง | Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <!-- LOGIN -->
+  <main id="loginView" class="login-view">
+    <form id="loginForm" class="login-card" autocomplete="on">
+      <div class="login-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none">
+          <path d="M14 4C16.2 7.4 16.2 10.6 14 12.2C11.8 10.6 11.8 7.4 14 4Z" fill="#F5C97B" />
+          <path d="M5 17.5C8.2 14.5 11.4 15.2 14 18.5C16.6 15.2 19.8 14.5 23 17.5C20.4 21.6 17.3 23 14 23C10.7 23 7.6 21.6 5 17.5Z" stroke="#E8C98E" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <h1>จัดการห้องลอยกระทง</h1>
+      <p class="login-sub">เข้าสู่ระบบสำหรับผู้ดูแลเพื่อสร้างและจัดห้อง</p>
+
+      <label class="field">
+        <span>ชื่อผู้ใช้</span>
+        <input id="loginUser" name="username" type="text" autocomplete="username" required />
+      </label>
+      <label class="field">
+        <span>รหัสผ่าน</span>
+        <input id="loginPass" name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <p id="loginError" class="form-error" role="alert"></p>
+      <button id="btnLogin" type="submit" class="btn btn-primary">เข้าสู่ระบบ</button>
+      <a class="back-link" href="/">← กลับหน้าลอยกระทง</a>
+      <p class="dev-credit">dev. by Quety Nutthawut</p>
+    </form>
+  </main>
+
+  <!-- DASHBOARD -->
+  <div id="dashView" class="dash-view is-hidden">
+    <header class="dash-header">
+      <div class="dash-title">
+        <h1>ห้องลอยกระทง</h1>
+        <p id="dashSummary">กำลังโหลด...</p>
+      </div>
+      <div class="dash-header-actions">
+        <a class="btn btn-ghost" href="/" target="_blank" rel="noopener">เปิดหน้าลอยกระทง</a>
+        <button id="btnLogout" type="button" class="btn btn-ghost">ออกจากระบบ</button>
+      </div>
+    </header>
+
+    <main class="dash-main">
+      <!-- Create room -->
+      <section class="panel create-panel" aria-labelledby="createTitle">
+        <h2 id="createTitle">สร้างห้องใหม่</h2>
+        <form id="createForm" class="create-form">
+          <label class="field field-grow">
+            <span>ชื่อห้อง</span>
+            <input id="roomName" type="text" maxlength="40" placeholder="เช่น โต๊ะ A, ทีมการตลาด, 2 คู่ริมน้ำ" />
+          </label>
+
+          <div class="field">
+            <span>รูปแบบห้อง</span>
+            <div class="seg" role="radiogroup" aria-label="จำนวนกระทงต่อห้อง">
+              <button type="button" class="seg-btn active" data-capacity="2" role="radio" aria-checked="true">
+                <strong>2 กระทง</strong><small>คู่เดียว (1 ต่อ 1)</small>
+              </button>
+              <button type="button" class="seg-btn" data-capacity="4" role="radio" aria-checked="false">
+                <strong>4 กระทง</strong><small>2 คู่ (2 ต่อ 2)</small>
+              </button>
+            </div>
+          </div>
+
+          <label class="field field-count">
+            <span>จำนวนห้อง</span>
+            <input id="roomCount" type="number" min="1" max="10" value="1" inputmode="numeric" />
+          </label>
+
+          <button id="btnCreate" type="submit" class="btn btn-primary">สร้างห้อง</button>
+        </form>
+        <p id="createMsg" class="form-note" role="status"></p>
+      </section>
+
+      <!-- Room list -->
+      <section class="panel" aria-labelledby="listTitle">
+        <div class="list-head">
+          <h2 id="listTitle">ห้องทั้งหมด</h2>
+          <div class="filter" role="tablist" aria-label="กรองห้อง">
+            <button type="button" class="filter-btn active" data-filter="all" role="tab" aria-selected="true">ทั้งหมด</button>
+            <button type="button" class="filter-btn" data-filter="open" role="tab" aria-selected="false">เปิดอยู่</button>
+            <button type="button" class="filter-btn" data-filter="closed" role="tab" aria-selected="false">ปิดแล้ว</button>
+          </div>
+        </div>
+        <div id="roomList" class="room-list" aria-live="polite"></div>
+        <p id="emptyState" class="empty-state is-hidden">ยังไม่มีห้อง สร้างห้องแรกได้จากแบบฟอร์มด้านบน</p>
+      </section>
+    </main>
+    <footer class="dev-credit dash-credit">dev. by Quety Nutthawut</footer>
+  </div>
+
+  <div id="adminToast" class="toast" role="status" aria-live="polite"></div>
+  <script src="admin.js"></script>
+</body>
+</html>

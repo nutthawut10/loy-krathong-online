@@ -1,0 +1,13 @@
+# Runtime data & temp files
+rooms.json
+.rooms-*.tmp
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local notes & OS files
+skill.md
+.env
+.DS_Store
+Thumbs.db
