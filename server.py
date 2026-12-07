@@ -18,6 +18,7 @@ Security notes
   * Use HTTPS (reverse proxy / tunnel) when exposing the admin page to the internet.
 """
 
+import gzip
 import hashlib
 import hmac
 import json
@@ -82,21 +83,37 @@ PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/wishes": ("wishes.html", "text/html; charset=utf-8"),
+    "/wishes.html": ("wishes.html", "text/html; charset=utf-8"),
+    "/guide": ("guide.html", "text/html; charset=utf-8"),
+    "/guide.html": ("guide.html", "text/html; charset=utf-8"),
     "/admin": ("admin.html", "text/html; charset=utf-8"),
     "/admin.html": ("admin.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/seo-pages.css": ("seo-pages.css", "text/css; charset=utf-8"),
     "/admin.css": ("admin.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/admin.js": ("admin.js", "application/javascript; charset=utf-8"),
     "/audio.js": ("audio.js", "application/javascript; charset=utf-8"),
     "/krathong-svg.js": ("krathong-svg.js", "application/javascript; charset=utf-8"),
     "/qr.js": ("qr.js", "application/javascript; charset=utf-8"),
+    "/countdown.js": ("countdown.js", "application/javascript; charset=utf-8"),
     "/robots.txt": ("robots.txt", "text/plain; charset=utf-8"),
     "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8"),
     "/favicon.svg": ("favicon.svg", "image/svg+xml"),
     "/site.webmanifest": ("site.webmanifest", "application/manifest+json; charset=utf-8"),
     "/og-image.png": ("og-image.png", "image/png"),
 }
+
+COMPRESSIBLE_PREFIXES = (
+    "text/",
+    "application/javascript",
+    "application/json",
+    "application/xml",
+    "application/manifest+json",
+    "image/svg+xml",
+)
+GZIP_MIN_BYTES = 256
 
 LOCK = threading.RLock()
 DB = None           # RoomDatabase instance when DB_HOST is configured (MariaDB/MySQL)
@@ -554,12 +571,45 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
+    def _accepts_gzip(self):
+        ae = (self.headers.get("Accept-Encoding") or "").lower()
+        for part in ae.split(","):
+            token = part.strip()
+            if not token:
+                continue
+            enc, *params = [p.strip() for p in token.split(";")]
+            if enc == "gzip":
+                q_zero = any(p == "q=0" or p == "q=0.0" or p == "q=0.00" or p == "q=0.000" for p in params)
+                if not q_zero:
+                    return True
+        return False
+
+    def _etag_matches(self, etag):
+        inm = (self.headers.get("If-None-Match") or "").strip()
+        if not inm:
+            return False
+        if inm == "*":
+            return True
+        for raw_tag in inm.split(","):
+            tag = raw_tag.strip()
+            if tag.startswith("W/"):
+                tag = tag[2:].strip()
+            if tag == etag:
+                return True
+        return False
+
     def _json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        use_gzip = len(body) >= GZIP_MIN_BYTES and self._accepts_gzip()
+        if use_gzip:
+            body = gzip.compress(body, compresslevel=6)
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
+        self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self._security_headers()
         self.end_headers()
@@ -611,16 +661,38 @@ class Handler(BaseHTTPRequestHandler):
         full = os.path.join(BASE_DIR, filename)
         try:
             with open(full, "rb") as fh:
-                body = fh.read()
+                raw_body = fh.read()
         except OSError:
             self._text_error(404, "Not Found", head_only=head_only)
             return
+
+        etag = f'"{hashlib.sha256(raw_body).hexdigest()[:16]}"'
+        compressible = any(ctype.startswith(prefix) for prefix in COMPRESSIBLE_PREFIXES)
+        cache_control = "public, max-age=86400" if path in ("/og-image.png", "/favicon.svg") else "no-cache"
+
+        if self._etag_matches(etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache_control)
+            if compressible:
+                self.send_header("Vary", "Accept-Encoding")
+            if path in ("/admin", "/admin.html"):
+                self.send_header("X-Robots-Tag", "noindex, nofollow")
+            self._security_headers()
+            self.end_headers()
+            return
+
+        use_gzip = compressible and len(raw_body) >= GZIP_MIN_BYTES and self._accepts_gzip()
+        body = gzip.compress(raw_body, compresslevel=6) if use_gzip else raw_body
+
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        if path in ("/og-image.png", "/favicon.svg"):
-            self.send_header("Cache-Control", "public, max-age=86400")
-        else:
-            self.send_header("Cache-Control", "no-cache")
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cache_control)
+        if compressible:
+            self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
         if path in ("/admin", "/admin.html"):
             self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Content-Length", str(len(body)))

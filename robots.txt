@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
+Allow: /wishes
+Allow: /guide
 Disallow: /admin
 Disallow: /admin.html
 Disallow: /api/

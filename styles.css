@@ -1134,6 +1134,35 @@ body.modal-open #bgCanvas {
   gap: 6px;
 }
 
+.lobby-countdown {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0 auto 14px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(243, 212, 151, 0.08);
+  border: 1px solid rgba(243, 212, 151, 0.28);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.lobby-countdown-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-soft);
+  box-shadow: 0 0 8px rgba(243, 212, 151, 0.7);
+  flex-shrink: 0;
+}
+
+.lobby-countdown-days {
+  color: var(--gold-soft);
+  font-weight: 600;
+}
+
 .dev-credit-inline {
   font-size: 0.68rem;
   font-weight: 300;

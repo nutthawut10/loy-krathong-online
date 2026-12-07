@@ -8,8 +8,30 @@
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://krathong.nutthawut.dev/og-image.png</image:loc>
-      <image:title>คืนวันเพ็ญริมน้ำ — ลอยกระทงออนไลน์ห้องส่วนตัว 1 ต่อ 1 และ 2 ต่อ 2</image:title>
-      <image:caption>เว็บลอยกระทงออนไลน์ฟรี สร้างห้องลอยกระทงกับเพื่อน แชร์ภาพ Moment 1080p และเสี่ยงเซียมซีแสงจันทร์</image:caption>
+      <image:title>คืนวันเพ็ญริมน้ำ — ลอยกระทงออนไลน์ 2570 ห้องส่วนตัวกับแฟนและเพื่อน</image:title>
+      <image:caption>เว็บลอยกระทงออนไลน์ 2570 (วันเสาร์ที่ 13 พฤศจิกายน 2570) ฟรี สร้างห้องส่วนตัว 1 ต่อ 1 หรือ 2 ต่อ 2 เสี่ยงเซียมซี ปล่อยโคมลอย และแชร์ภาพ Moment 1080p ลง IG Story</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://krathong.nutthawut.dev/wishes</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://krathong.nutthawut.dev/og-image.png</image:loc>
+      <image:title>รวม 50+ คำอวยพรลอยกระทง 2570 และคำอธิษฐานขอขมาพระแม่คงคา</image:title>
+      <image:caption>คำอวยพรวันลอยกระทง 2570 ความหมายดี ครบทุกหมวด การงาน การเงิน ความรัก ครอบครัว สายฮา และภาษาอังกฤษ กดคัดลอกไปลอยกระทงออนไลน์ได้ทันที</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://krathong.nutthawut.dev/guide</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://krathong.nutthawut.dev/og-image.png</image:loc>
+      <image:title>วิธีลอยกระทงออนไลน์ 2570 กับแฟนและเพื่อน แบบสร้างห้องส่วนตัว</image:title>
+      <image:caption>คู่มือลอยกระทงออนไลน์ 2570 (วันเสาร์ที่ 13 พฤศจิกายน 2570) สร้างห้อง 1 ต่อ 1 และ 2 ต่อ 2 แชร์ลิงก์ QR Code และบันทึกการ์ด 1080p ลง IG Story</image:caption>
     </image:image>
   </url>
 </urlset>
