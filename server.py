@@ -66,6 +66,11 @@ STATIC_FILES = {
     "/audio.js": ("audio.js", "application/javascript; charset=utf-8"),
     "/krathong-svg.js": ("krathong-svg.js", "application/javascript; charset=utf-8"),
     "/qr.js": ("qr.js", "application/javascript; charset=utf-8"),
+    "/robots.txt": ("robots.txt", "text/plain; charset=utf-8"),
+    "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8"),
+    "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+    "/site.webmanifest": ("site.webmanifest", "application/manifest+json; charset=utf-8"),
+    "/og-image.png": ("og-image.png", "image/png"),
 }
 
 LOCK = threading.RLock()
@@ -402,6 +407,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Content-Length", str(len(body)))
         self._security_headers()
         self.end_headers()
@@ -421,7 +427,15 @@ class Handler(BaseHTTPRequestHandler):
         return data if isinstance(data, dict) else None
 
     def _client_ip(self):
-        return self.client_address[0]
+        peer = self.client_address[0]
+        if peer in ("127.0.0.1", "::1"):
+            real_ip = (self.headers.get("X-Real-IP") or "").strip()
+            if real_ip:
+                return real_ip
+            xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            if xff:
+                return xff
+        return peer
 
     def _admin_ok(self):
         header = self.headers.get("Authorization", "")
@@ -448,7 +462,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-cache")
+        if path in ("/og-image.png", "/favicon.svg"):
+            self.send_header("Cache-Control", "public, max-age=86400")
+        else:
+            self.send_header("Cache-Control", "no-cache")
+        if path in ("/admin", "/admin.html"):
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Content-Length", str(len(body)))
         self._security_headers()
         self.end_headers()

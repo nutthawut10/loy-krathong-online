@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://krathong.nutthawut.dev/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://krathong.nutthawut.dev/og-image.png</image:loc>
+      <image:title>คืนวันเพ็ญริมน้ำ — ลอยกระทงออนไลน์ห้องส่วนตัว 1 ต่อ 1 และ 2 ต่อ 2</image:title>
+      <image:caption>เว็บลอยกระทงออนไลน์ฟรี สร้างห้องลอยกระทงกับเพื่อน แชร์ภาพ Moment 1080p และเสี่ยงเซียมซีแสงจันทร์</image:caption>
+    </image:image>
+  </url>
+</urlset>

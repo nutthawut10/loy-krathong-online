@@ -1,0 +1,17 @@
+{
+  "name": "คืนวันเพ็ญริมน้ำ — ลอยกระทงออนไลน์ 2569",
+  "short_name": "ลอยกระทงออนไลน์",
+  "description": "เว็บลอยกระทงออนไลน์ห้องส่วนตัว 1 ต่อ 1 และ 2 ต่อ 2 ฟรี ซิงค์เรียลไทม์ พร้อมเซียมซีแสงจันทร์ โคมลอย และแชร์ภาพ Moment 1080p",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060b16",
+  "theme_color": "#060b16",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
