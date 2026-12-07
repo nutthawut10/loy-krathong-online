@@ -30,7 +30,10 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
+import db
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+db.load_dotenv(os.path.join(BASE_DIR, ".env"))
 PORT = int(os.environ.get("PORT", "8080"))
 HOST = os.environ.get("HOST", "0.0.0.0")
 ROOMS_FILE = os.path.join(BASE_DIR, "rooms.json")
@@ -74,6 +77,7 @@ STATIC_FILES = {
 }
 
 LOCK = threading.RLock()
+DB = None           # RoomDatabase instance when DB_HOST is configured (MariaDB/MySQL)
 ROOMS = {}          # roomId -> state (admin rooms + ad-hoc private piers)
 CODE_INDEX = {}     # CODE -> roomId (admin rooms only)
 TOKENS = {}         # token -> expiry timestamp
@@ -309,8 +313,17 @@ def merge_incoming(room, incoming):
     room["updatedAt"] = now_ms()
 
 
-def save_rooms():
-    data = {rid: room for rid, room in ROOMS.items() if room.get("code")}
+def save_rooms(room=None):
+    if DB is not None:
+        if room is not None:
+            if room.get("code"):
+                DB.upsert_room(room)
+        else:
+            for r in ROOMS.values():
+                if r.get("code"):
+                    DB.upsert_room(r)
+        return
+    data = {rid: r for rid, r in ROOMS.items() if r.get("code")}
     fd, tmp_path = tempfile.mkstemp(dir=BASE_DIR, prefix=".rooms-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -330,14 +343,55 @@ def save_rooms():
             pass
 
 
-def load_rooms():
+def delete_persisted_room(room_id):
+    if DB is not None:
+        DB.delete_room(room_id)
+    else:
+        save_rooms()
+
+
+def _load_legacy_json_file():
     if not os.path.exists(ROOMS_FILE):
-        return
+        return {}
     try:
         with open(ROOMS_FILE, "r", encoding="utf-8") as fh:
             data = json.load(fh)
+        return data if isinstance(data, dict) else {}
     except Exception:
+        return {}
+
+
+def load_rooms():
+    global DB
+    DB = db.init_db_from_env(BASE_DIR)
+    if DB is not None:
+        applied = DB.run_migrations()
+        loaded = DB.load_all_rooms()
+        for rid, room in loaded.items():
+            if room.get("code") and room.get("capacity") in (2, 4):
+                ROOMS[rid] = room
+                CODE_INDEX[room["code"]] = rid
+        # Auto-import any legacy rooms.json entries not yet in MariaDB
+        legacy = _load_legacy_json_file()
+        migrated_count = 0
+        for rid, room in legacy.items():
+            if isinstance(room, dict) and room.get("code") and room.get("capacity") in (2, 4):
+                if rid not in ROOMS and room["code"] not in CODE_INDEX:
+                    room.setdefault("epoch", 0)
+                    room.setdefault("rev", 1)
+                    room.setdefault("liveFeed", [])
+                    DB.upsert_room(room)
+                    ROOMS[rid] = room
+                    CODE_INDEX[room["code"]] = rid
+                    migrated_count += 1
+        print(
+            f"[DB] Connected to MariaDB `{DB.database}` on {DB.host}:{DB.port} "
+            f"(rooms={len(ROOMS)}, new_migrations={len(applied)}, legacy_imported={migrated_count})",
+            flush=True,
+        )
         return
+
+    data = _load_legacy_json_file()
     for rid, room in data.items():
         if isinstance(room, dict) and room.get("code") and room.get("capacity") in (2, 4):
             room.setdefault("epoch", 0)
@@ -556,7 +610,7 @@ class Handler(BaseHTTPRequestHandler):
                 room["epoch"] += 1
             room["rev"] = int(room.get("rev", 0)) + 1
             room["updatedAt"] = now_ms()
-            save_rooms()
+            save_rooms(room)
             return self._json(200, summarize(room))
 
     def do_DELETE(self):
@@ -572,7 +626,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": "room not found"})
             ROOMS.pop(room["roomId"], None)
             CODE_INDEX.pop(room["code"], None)
-            save_rooms()
+            delete_persisted_room(room["roomId"])
         return self._json(200, {"ok": True})
 
     # ---- public API ----
@@ -635,7 +689,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(403, {"error": "ห้องนี้ปิดแล้ว"})
             merge_incoming(room, body)
             if room.get("code"):
-                save_rooms()
+                save_rooms(room)
             return self._json(200, public_view(room))
 
     def _api_public_create_room(self):
@@ -665,7 +719,7 @@ class Handler(BaseHTTPRequestHandler):
             ROOMS[room_id] = room
             CODE_INDEX[code] = room_id
             CREATE_HITS.setdefault(ip, []).append(t)
-            save_rooms()
+            save_rooms(room)
             return self._json(201, public_view(room))
 
     # ---- admin API ----
@@ -714,8 +768,8 @@ class Handler(BaseHTTPRequestHandler):
                     room = new_room_state(room_id, capacity, code, label)
                     ROOMS[room_id] = room
                     CODE_INDEX[code] = room_id
+                    save_rooms(room)
                     created.append(summarize(room))
-                save_rooms()
             return self._json(201, {"rooms": created})
 
         match = re.fullmatch(r"/api/admin/rooms/([A-Za-z0-9]{3,8})/reset", path)
@@ -732,7 +786,7 @@ class Handler(BaseHTTPRequestHandler):
                 room["epoch"] += 1
                 room["rev"] = int(room.get("rev", 0)) + 1
                 room["updatedAt"] = now_ms()
-                save_rooms()
+                save_rooms(room)
                 return self._json(200, summarize(room))
 
         match = re.fullmatch(r"/api/admin/rooms/([A-Za-z0-9]{3,8})/slots/(\d)/clear", path)
@@ -749,7 +803,7 @@ class Handler(BaseHTTPRequestHandler):
                 room["epoch"] += 1
                 room["rev"] = int(room.get("rev", 0)) + 1
                 room["updatedAt"] = now_ms()
-                save_rooms()
+                save_rooms(room)
                 return self._json(200, summarize(room))
 
         return self._json(404, {"error": "not found"})
