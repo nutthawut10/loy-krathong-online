@@ -221,7 +221,8 @@
   function createMiniThumbSVG(styleId) {
     uidCounter += 1;
     const uid = uidCounter;
-    const baseMarkup = renderBase(styleId, uid);
+    const safeStyleId = getStyleMeta(styleId).id;
+    const baseMarkup = renderBase(safeStyleId, uid);
     return `
       <svg viewBox="20 62 160 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect x="96" y="82" width="8" height="36" rx="2" fill="#fde68a" />
@@ -234,9 +235,9 @@
   function createKrathongSVG(config = {}) {
     uidCounter += 1;
     const uid = uidCounter;
-    const styleId = config.style || 'banana';
-    const flower = getFlowerMeta(config.flower || 'marigold');
-    const candle = getCandleMeta(config.candle || 'gold');
+    const styleId = getStyleMeta(config && config.style).id;
+    const flower = getFlowerMeta(config && config.flower);
+    const candle = getCandleMeta(config && config.candle);
 
     const baseMarkup = renderBase(styleId, uid);
     const flowerY = styleId === 'coconut' ? 118 : 124;

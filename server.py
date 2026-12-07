@@ -46,16 +46,38 @@ ADMIN_HASH = bytes.fromhex(
 PBKDF2_ROUNDS = 200000
 
 TOKEN_TTL = 8 * 3600
+MAX_ADMIN_TOKENS = 50
 LOGIN_WINDOW = 300
 LOGIN_MAX_FAILS = 5
 CREATE_WINDOW = 300
 CREATE_MAX_PER_IP = 15
 JOIN_MISS_WINDOW = 300
 JOIN_MAX_MISSES = 20
+ROOM_POST_WINDOW = 60
+try:
+    ROOM_POST_MAX_PER_IP = max(1, int(os.environ.get("ROOM_POST_MAX_PER_IP", "90")))
+except ValueError:
+    ROOM_POST_MAX_PER_IP = 90
+MAX_RATE_LIMIT_IPS = 10000
 MAX_BODY = 65536
 MAX_ADMIN_ROOMS = 200
 MAX_ADHOC_ROOMS = 500
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "img-src 'self' data: blob:; "
+    "connect-src 'self'; "
+    "media-src 'self' data: blob:; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -84,6 +106,7 @@ TOKENS = {}         # token -> expiry timestamp
 LOGIN_FAILS = {}    # ip -> [timestamps]
 CREATE_HITS = {}    # ip -> [timestamps]
 JOIN_MISSES = {}    # ip -> [timestamps]
+ROOM_POST_HITS = {} # ip -> [timestamps]
 
 
 # --------------------------------------------------------------------------
@@ -96,7 +119,14 @@ def now_ms():
 def clean_text(value, limit):
     if not isinstance(value, str):
         return ""
-    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value).strip()[:limit]
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", value).strip()[:limit]
+
+
+def clean_ident(value, limit, default=""):
+    if not isinstance(value, str):
+        return default
+    cleaned = re.sub(r"[^A-Za-z0-9_-]", "", value)[:limit]
+    return cleaned or default
 
 
 def clean_int(value, lo, hi, default):
@@ -105,6 +135,25 @@ def clean_int(value, lo, hi, default):
     except (TypeError, ValueError):
         return default
     return max(lo, min(hi, number))
+
+
+def rate_limit_prune(bucket, window, now):
+    for ip_k in [k for k, ts_list in bucket.items() if not ts_list or now - ts_list[-1] >= window]:
+        bucket.pop(ip_k, None)
+    if len(bucket) > MAX_RATE_LIMIT_IPS:
+        overflow = len(bucket) - MAX_RATE_LIMIT_IPS
+        for ip_k in list(bucket.keys())[:overflow]:
+            bucket.pop(ip_k, None)
+
+
+def rate_limit_hits(bucket, ip, window, now):
+    rate_limit_prune(bucket, window, now)
+    hits = [x for x in bucket.get(ip, []) if now - x < window]
+    if hits:
+        bucket[ip] = hits
+    else:
+        bucket.pop(ip, None)
+    return hits
 
 
 def sanitize_live_feed(raw_list):
@@ -203,9 +252,9 @@ def sanitize_slot(raw):
     return {
         "name": clean_text(raw.get("name"), 28) or "เพื่อน",
         "wish": wish,
-        "style": clean_text(raw.get("style"), 20) or "banana",
-        "flower": clean_text(raw.get("flower"), 20) or "marigold",
-        "candle": clean_text(raw.get("candle"), 20) or "gold",
+        "style": clean_ident(raw.get("style"), 20, "banana"),
+        "flower": clean_ident(raw.get("flower"), 20, "marigold"),
+        "candle": clean_ident(raw.get("candle"), 20, "gold"),
         "secretLock": bool(raw.get("secretLock")),
         "cheers": clean_int(raw.get("cheers"), 1, 99999, 1),
         "owner": clean_text(raw.get("owner"), 40),
@@ -296,12 +345,13 @@ def merge_incoming(room, incoming):
         room["liveFeed"] = merge_live_feed(room.get("liveFeed"), incoming.get("liveFeed"))
 
     sig = incoming.get("lastSignal")
-    if isinstance(sig, dict) and sig.get("id"):
+    if isinstance(sig, dict):
+        sig_id = clean_text(sig.get("id"), 40)
         cur_sig = room.get("lastSignal") or {}
-        if sig.get("id") != cur_sig.get("id"):
+        if sig_id and sig_id != cur_sig.get("id"):
             room["lastSignal"] = {
-                "id": clean_text(sig.get("id"), 40),
-                "type": clean_text(sig.get("type"), 20),
+                "id": sig_id,
+                "type": clean_ident(sig.get("type"), 20, "signal"),
                 "text": clean_text(sig.get("text"), 36),
             }
 
@@ -324,7 +374,8 @@ def save_rooms(room=None):
                     DB.upsert_room(r)
         return
     data = {rid: r for rid, r in ROOMS.items() if r.get("code")}
-    fd, tmp_path = tempfile.mkstemp(dir=BASE_DIR, prefix=".rooms-", suffix=".tmp")
+    target_dir = os.path.dirname(ROOMS_FILE) or BASE_DIR
+    fd, tmp_path = tempfile.mkstemp(dir=target_dir, prefix=".rooms-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False)
@@ -336,7 +387,8 @@ def save_rooms(room=None):
                 if attempt == 2:
                     raise
                 time.sleep(0.015)
-    except Exception:
+    except Exception as exc:
+        print(f"[WARN] failed to save rooms.json: {type(exc).__name__}: {exc}", flush=True)
         try:
             os.remove(tmp_path)
         except OSError:
@@ -424,6 +476,19 @@ def prune_tokens():
         TOKENS.pop(tok, None)
 
 
+def issue_admin_token(now=None):
+    t = time.time() if now is None else now
+    prune_tokens()
+    if len(TOKENS) >= MAX_ADMIN_TOKENS:
+        overflow = len(TOKENS) - MAX_ADMIN_TOKENS + 1
+        oldest = sorted(TOKENS.items(), key=lambda kv: kv[1])[:overflow]
+        for tok, _ in oldest:
+            TOKENS.pop(tok, None)
+    token = secrets.token_urlsafe(32)
+    TOKENS[token] = t + TOKEN_TTL
+    return token
+
+
 def summarize(room):
     return {
         "roomId": room["roomId"],
@@ -446,6 +511,7 @@ def summarize(room):
 # --------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
     server_version = "LoyKrathong/2.0"
+    sys_version = ""
 
     def log_message(self, fmt, *args):
         pass
@@ -455,6 +521,38 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Permissions-Policy", PERMISSIONS_POLICY)
+        self.send_header("Content-Security-Policy", CSP_POLICY)
+
+    def _text_error(self, status, message, head_only=False):
+        body = f"{status} {message}\n".encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self._security_headers()
+        self.end_headers()
+        if not head_only:
+            self.wfile.write(body)
+
+    def _safe_dispatch(self, fn, head_only=False):
+        try:
+            return fn()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
+        except Exception as exc:
+            path = urlparse(self.path).path if getattr(self, "path", None) else ""
+            print(f"[ERROR] {self.command} {path}: {type(exc).__name__}: {exc}", flush=True)
+            try:
+                if path.startswith("/api/"):
+                    if head_only:
+                        self._text_error(500, "internal server error", head_only=True)
+                    else:
+                        self._json(500, {"error": "internal server error"})
+                else:
+                    self._text_error(500, "Internal Server Error", head_only=head_only)
+            except Exception:
+                pass
 
     def _json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -483,10 +581,11 @@ class Handler(BaseHTTPRequestHandler):
     def _client_ip(self):
         peer = self.client_address[0]
         if peer in ("127.0.0.1", "::1"):
-            real_ip = (self.headers.get("X-Real-IP") or "").strip()
+            real_ip = clean_text(self.headers.get("X-Real-IP") or "", 64)
             if real_ip:
                 return real_ip
-            xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            xff_raw = (self.headers.get("X-Forwarded-For") or "").split(",")[0]
+            xff = clean_text(xff_raw, 64)
             if xff:
                 return xff
         return peer
@@ -496,6 +595,8 @@ class Handler(BaseHTTPRequestHandler):
         if not header.startswith("Bearer "):
             return False
         token = header[7:].strip()
+        if not token or len(token) > 128:
+            return False
         with LOCK:
             prune_tokens()
             return token in TOKENS
@@ -504,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
     def _serve_static(self, path, head_only=False):
         entry = STATIC_FILES.get(path)
         if not entry:
-            self.send_error(404)
+            self._text_error(404, "Not Found", head_only=head_only)
             return
         filename, ctype = entry
         full = os.path.join(BASE_DIR, filename)
@@ -512,7 +613,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(full, "rb") as fh:
                 body = fh.read()
         except OSError:
-            self.send_error(404)
+            self._text_error(404, "Not Found", head_only=head_only)
             return
         self.send_response(200)
         self.send_header("Content-Type", ctype)
@@ -530,16 +631,31 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- routing ----
     def do_HEAD(self):
+        return self._safe_dispatch(self._handle_head, head_only=True)
+
+    def _handle_head(self):
         path = urlparse(self.path).path
         if path.startswith("/api/"):
-            self.send_error(405)
+            self._text_error(405, "Method Not Allowed", head_only=True)
             return
         return self._serve_static(path, head_only=True)
+
     def do_GET(self):
+        return self._safe_dispatch(self._handle_get)
+
+    def _handle_get(self):
         parsed = urlparse(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
 
+        if path == "/api/health":
+            with LOCK:
+                room_count = len(ROOMS)
+            return self._json(200, {
+                "ok": True,
+                "storage": "mariadb" if DB is not None else "json",
+                "rooms": room_count,
+            })
         if path == "/api/join":
             return self._api_join(query)
         if path == "/api/room":
@@ -556,6 +672,9 @@ class Handler(BaseHTTPRequestHandler):
         return self._serve_static(path)
 
     def do_POST(self):
+        return self._safe_dispatch(self._handle_post)
+
+    def _handle_post(self):
         parsed = urlparse(self.path)
         path = parsed.path
         query = parse_qs(parsed.query)
@@ -569,15 +688,22 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/logout":
             header = self.headers.get("Authorization", "")
             with LOCK:
-                TOKENS.pop(header[7:].strip(), None)
+                prune_tokens()
+                if header.startswith("Bearer "):
+                    TOKENS.pop(header[7:].strip(), None)
             return self._json(200, {"ok": True})
         if path.startswith("/api/admin/"):
             if not self._admin_ok():
                 return self._json(401, {"error": "unauthorized"})
             return self._admin_post(path)
-        self.send_error(404)
+        if path.startswith("/api/"):
+            return self._json(404, {"error": "not found"})
+        return self._text_error(404, "Not Found")
 
     def do_PATCH(self):
+        return self._safe_dispatch(self._handle_patch)
+
+    def _handle_patch(self):
         path = urlparse(self.path).path
         if not self._admin_ok():
             return self._json(401, {"error": "unauthorized"})
@@ -614,6 +740,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, summarize(room))
 
     def do_DELETE(self):
+        return self._safe_dispatch(self._handle_delete)
+
+    def _handle_delete(self):
         path = urlparse(self.path).path
         if not self._admin_ok():
             return self._json(401, {"error": "unauthorized"})
@@ -624,25 +753,29 @@ class Handler(BaseHTTPRequestHandler):
             room = self._room_by_code(match.group(1))
             if not room:
                 return self._json(404, {"error": "room not found"})
-            ROOMS.pop(room["roomId"], None)
-            CODE_INDEX.pop(room["code"], None)
-            delete_persisted_room(room["roomId"])
+            rid = room["roomId"]
+            code = room["code"]
+            ROOMS.pop(rid, None)
+            CODE_INDEX.pop(code, None)
+            try:
+                delete_persisted_room(rid)
+            except Exception:
+                ROOMS[rid] = room
+                CODE_INDEX[code] = rid
+                raise
         return self._json(200, {"ok": True})
 
     # ---- public API ----
     def _room_by_code(self, code):
-        rid = CODE_INDEX.get((code or "").strip().upper())
+        rid = CODE_INDEX.get(clean_text(code or "", 16).upper())
         return ROOMS.get(rid) if rid else None
 
     def _api_join(self, query):
-        code = (query.get("code") or [""])[0]
+        code = clean_text((query.get("code") or [""])[0], 16)
         ip = self._client_ip()
         t = time.time()
         with LOCK:
-            for k in [ip_k for ip_k, ts_list in JOIN_MISSES.items() if not ts_list or t - ts_list[-1] >= JOIN_MISS_WINDOW]:
-                JOIN_MISSES.pop(k, None)
-            misses = [x for x in JOIN_MISSES.get(ip, []) if t - x < JOIN_MISS_WINDOW]
-            JOIN_MISSES[ip] = misses
+            misses = rate_limit_hits(JOIN_MISSES, ip, JOIN_MISS_WINDOW, t)
             if len(misses) >= JOIN_MAX_MISSES:
                 return self._json(429, {"error": "ลองกรอกรหัสห้องผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่"})
             room = self._room_by_code(code)
@@ -657,18 +790,32 @@ class Handler(BaseHTTPRequestHandler):
         room_id = (query.get("id") or [""])[0].strip()
         if not room_id:
             return self._json(400, {"error": "missing room id"})
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", room_id):
+            return self._json(400, {"error": "invalid room id"})
+        since_rev_raw = (query.get("sinceRev") or [""])[0].strip()
+        since_rev = int(since_rev_raw) if since_rev_raw.isdigit() else None
         with LOCK:
             room = ROOMS.get(room_id)
             if not room:
                 if room_id.startswith("room-"):
                     return self._json(200, {"deleted": True})
                 return self._json(200, {"empty": True})
+            cur_rev = int(room.get("rev", 0))
+            if since_rev is not None and cur_rev == since_rev:
+                return self._json(200, {"unchanged": True, "rev": cur_rev})
             return self._json(200, public_view(room))
 
     def _api_room_post(self, query):
         room_id = (query.get("id") or [""])[0].strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", room_id):
             return self._json(400, {"error": "invalid room id"})
+        ip = self._client_ip()
+        t = time.time()
+        with LOCK:
+            hits = rate_limit_hits(ROOM_POST_HITS, ip, ROOM_POST_WINDOW, t)
+            if len(hits) >= ROOM_POST_MAX_PER_IP:
+                return self._json(429, {"error": "ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่"})
+            ROOM_POST_HITS.setdefault(ip, []).append(t)
         body = self._read_json()
         if body is None:
             return self._json(400, {"error": "invalid payload"})
@@ -682,7 +829,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(404, {"error": "room not found"})
                 adhoc = [k for k, v in ROOMS.items() if not v.get("code")]
                 if len(adhoc) >= MAX_ADHOC_ROOMS:
-                    ROOMS.pop(adhoc[0], None)
+                    oldest_adhoc = min(adhoc, key=lambda k: ROOMS[k].get("updatedAt", 0))
+                    ROOMS.pop(oldest_adhoc, None)
                 room = new_room_state(room_id, 2)
                 ROOMS[room_id] = room
             if room.get("code") and room["status"] != "open":
@@ -696,10 +844,7 @@ class Handler(BaseHTTPRequestHandler):
         ip = self._client_ip()
         t = time.time()
         with LOCK:
-            for k in [ip_k for ip_k, ts_list in CREATE_HITS.items() if not ts_list or t - ts_list[-1] >= CREATE_WINDOW]:
-                CREATE_HITS.pop(k, None)
-            hits = [x for x in CREATE_HITS.get(ip, []) if t - x < CREATE_WINDOW]
-            CREATE_HITS[ip] = hits
+            hits = rate_limit_hits(CREATE_HITS, ip, CREATE_WINDOW, t)
             if len(hits) >= CREATE_MAX_PER_IP:
                 return self._json(429, {"error": "สร้างห้องถี่เกินไป กรุณารอสักครู่แล้วลองใหม่"})
         body = self._read_json()
@@ -710,6 +855,9 @@ class Handler(BaseHTTPRequestHandler):
         if capacity not in (2, 4):
             return self._json(400, {"error": "เลือกรูปแบบห้องได้เฉพาะ 2 หรือ 4 กระทง"})
         with LOCK:
+            hits = rate_limit_hits(CREATE_HITS, ip, CREATE_WINDOW, t)
+            if len(hits) >= CREATE_MAX_PER_IP:
+                return self._json(429, {"error": "สร้างห้องถี่เกินไป กรุณารอสักครู่แล้วลองใหม่"})
             coded_rooms = [r for r in ROOMS.values() if r.get("code")]
             if len(coded_rooms) >= MAX_ADMIN_ROOMS:
                 return self._json(400, {"error": "จำนวนห้องในระบบเต็มชั่วคราว กรุณาลองใหม่ภายหลัง"})
@@ -718,8 +866,13 @@ class Handler(BaseHTTPRequestHandler):
             room = new_room_state(room_id, capacity, code, name)
             ROOMS[room_id] = room
             CODE_INDEX[code] = room_id
+            try:
+                save_rooms(room)
+            except Exception:
+                ROOMS.pop(room_id, None)
+                CODE_INDEX.pop(code, None)
+                raise
             CREATE_HITS.setdefault(ip, []).append(t)
-            save_rooms(room)
             return self._json(201, public_view(room))
 
     # ---- admin API ----
@@ -727,12 +880,9 @@ class Handler(BaseHTTPRequestHandler):
         ip = self._client_ip()
         t = time.time()
         with LOCK:
-            for k in [ip_k for ip_k, ts_list in LOGIN_FAILS.items() if not ts_list or t - ts_list[-1] >= LOGIN_WINDOW]:
-                LOGIN_FAILS.pop(k, None)
-            fails = [x for x in LOGIN_FAILS.get(ip, []) if t - x < LOGIN_WINDOW]
-            LOGIN_FAILS[ip] = fails
+            fails = rate_limit_hits(LOGIN_FAILS, ip, LOGIN_WINDOW, t)
             if len(fails) >= LOGIN_MAX_FAILS:
-                wait = int(LOGIN_WINDOW - (t - fails[0]))
+                wait = max(1, int(LOGIN_WINDOW - (t - fails[0])))
                 return self._json(429, {"error": f"พยายามเข้าสู่ระบบผิดหลายครั้ง กรุณารอ {wait} วินาที"})
         body = self._read_json() or {}
         ok = verify_admin(clean_text(body.get("user"), 80), body.get("pass") if isinstance(body.get("pass"), str) else "")
@@ -741,9 +891,7 @@ class Handler(BaseHTTPRequestHandler):
                 LOGIN_FAILS.setdefault(ip, []).append(t)
                 return self._json(401, {"error": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"})
             LOGIN_FAILS.pop(ip, None)
-            prune_tokens()
-            token = secrets.token_urlsafe(32)
-            TOKENS[token] = t + TOKEN_TTL
+            token = issue_admin_token(t)
         return self._json(200, {"token": token, "expiresIn": TOKEN_TTL})
 
     def _admin_post(self, path):
@@ -768,7 +916,12 @@ class Handler(BaseHTTPRequestHandler):
                     room = new_room_state(room_id, capacity, code, label)
                     ROOMS[room_id] = room
                     CODE_INDEX[code] = room_id
-                    save_rooms(room)
+                    try:
+                        save_rooms(room)
+                    except Exception:
+                        ROOMS.pop(room_id, None)
+                        CODE_INDEX.pop(code, None)
+                        raise
                     created.append(summarize(room))
             return self._json(201, {"rooms": created})
 

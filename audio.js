@@ -54,20 +54,43 @@
     }
 
     init() {
-      if (!this.ctx) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        this.ctx = new AudioCtx();
+      try {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return false;
+          this.ctx = new AudioCtx();
 
-        const compressor = this.ctx.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(-16, this.ctx.currentTime);
-        compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
-        compressor.connect(this.ctx.destination);
-        this.master = compressor;
+          const compressor = this.ctx.createDynamicsCompressor();
+          compressor.threshold.setValueAtTime(-16, this.ctx.currentTime);
+          compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+          compressor.connect(this.ctx.destination);
+          this.master = compressor;
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          const p = this.ctx.resume();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+        return Boolean(this.ctx && this.master);
+      } catch (_) {
+        this.ctx = null;
+        this.master = null;
+        return false;
       }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+    }
+
+    ensureReady() {
+      if (!this.enabled || document.hidden) return false;
+      if (!this.ctx || !this.master) {
+        if (!this.init()) return false;
       }
+      if (this.ctx.state === 'suspended') {
+        try {
+          const p = this.ctx.resume();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+        return false;
+      }
+      return this.ctx.state === 'running';
     }
 
     setLayerVolume(layer, normalizedValue) {
@@ -94,51 +117,55 @@
 
     startWaterLayer() {
       if (!this.ctx || !this.master || this.waterSource) return;
-      const sampleRate = this.ctx.sampleRate;
-      const seconds = 4;
-      const buffer = this.ctx.createBuffer(1, sampleRate * seconds, sampleRate);
-      const data = buffer.getChannelData(0);
+      try {
+        const sampleRate = this.ctx.sampleRate;
+        const seconds = 4;
+        const buffer = this.ctx.createBuffer(1, sampleRate * seconds, sampleRate);
+        const data = buffer.getChannelData(0);
 
-      // Pink-ish soft water noise
-      let b0 = 0, b1 = 0, b2 = 0;
-      for (let i = 0; i < data.length; i++) {
-        const white = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + white * 0.029;
-        b1 = 0.985 * b1 + white * 0.032;
-        b2 = 0.95 * b2 + white * 0.048;
-        data[i] = (b0 + b1 + b2) * 0.35;
+        // Pink-ish soft water noise
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < data.length; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.997 * b0 + white * 0.029;
+          b1 = 0.985 * b1 + white * 0.032;
+          b2 = 0.95 * b2 + white * 0.048;
+          data[i] = (b0 + b1 + b2) * 0.35;
+        }
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(360, this.ctx.currentTime);
+
+        // Slow wave LFO modulating filter frequency
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(0.18, this.ctx.currentTime);
+        lfoGain.gain.setValueAtTime(140, this.ctx.currentTime);
+        lfo.connect(lfoGain);
+        lfoGain.connect(filter.frequency);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+        gain.gain.setTargetAtTime(this.levels.water * 0.055, this.ctx.currentTime, 0.5);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+
+        src.start();
+        lfo.start();
+        this.waterSource = src;
+        this.waterLfo = lfo;
+        this.waterGain = gain;
+      } catch (_) {
+        this.stopWaterLayer();
       }
-
-      const src = this.ctx.createBufferSource();
-      src.buffer = buffer;
-      src.loop = true;
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(360, this.ctx.currentTime);
-
-      // Slow wave LFO modulating filter frequency
-      const lfo = this.ctx.createOscillator();
-      const lfoGain = this.ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(0.18, this.ctx.currentTime);
-      lfoGain.gain.setValueAtTime(140, this.ctx.currentTime);
-      lfo.connect(lfoGain);
-      lfoGain.connect(filter.frequency);
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
-      gain.gain.setTargetAtTime(this.levels.water * 0.055, this.ctx.currentTime, 0.5);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.master);
-
-      src.start();
-      lfo.start();
-      this.waterSource = src;
-      this.waterLfo = lfo;
-      this.waterGain = gain;
     }
 
     stopWaterLayer() {
@@ -213,68 +240,76 @@
     }
 
     playChime(freq, volume = 0.11, duration = 1.8) {
-      if (!this.enabled || !this.ctx || !this.master || document.hidden) return;
-      const safeVol = Math.max(0.001, volume);
-      const now = this.ctx.currentTime;
+      if (!this.ensureReady()) return;
+      try {
+        const safeVol = Math.max(0.001, volume);
+        const now = this.ctx.currentTime;
 
-      const osc = this.ctx.createOscillator();
-      const harmonic = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      const harmGain = this.ctx.createGain();
+        const osc = this.ctx.createOscillator();
+        const harmonic = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const harmGain = this.ctx.createGain();
 
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
 
-      harmonic.type = 'triangle';
-      harmonic.frequency.setValueAtTime(freq * 2, now);
+        harmonic.type = 'triangle';
+        harmonic.frequency.setValueAtTime(freq * 2, now);
 
-      harmGain.gain.setValueAtTime(Math.max(0.0002, safeVol * 0.15), now);
-      harmGain.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.6);
+        harmGain.gain.setValueAtTime(Math.max(0.0002, safeVol * 0.15), now);
+        harmGain.gain.exponentialRampToValueAtTime(0.0001, now + duration * 0.6);
 
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(safeVol, now + 0.028);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(safeVol, now + 0.028);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
-      osc.connect(gain);
-      harmonic.connect(harmGain);
-      harmGain.connect(gain);
-      gain.connect(this.master);
+        osc.connect(gain);
+        harmonic.connect(harmGain);
+        harmGain.connect(gain);
+        gain.connect(this.master);
 
-      osc.onended = () => {
-        osc.disconnect();
-        harmonic.disconnect();
-        harmGain.disconnect();
-        gain.disconnect();
-      };
+        osc.onended = () => {
+          try {
+            osc.disconnect();
+            harmonic.disconnect();
+            harmGain.disconnect();
+            gain.disconnect();
+          } catch (_) {}
+        };
 
-      osc.start(now);
-      harmonic.start(now);
-      osc.stop(now + duration + 0.05);
-      harmonic.stop(now + duration + 0.05);
+        osc.start(now);
+        harmonic.start(now);
+        osc.stop(now + duration + 0.05);
+        harmonic.stop(now + duration + 0.05);
+      } catch (_) {}
     }
 
     playWaterDrop() {
-      if (!this.enabled || !this.ctx || !this.master || document.hidden) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      if (!this.ensureReady()) return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
 
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(270, now);
-      osc.frequency.exponentialRampToValueAtTime(590, now + 0.1);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(270, now);
+        osc.frequency.exponentialRampToValueAtTime(590, now + 0.1);
 
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.075, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.075, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
 
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.onended = () => {
-        osc.disconnect();
-        gain.disconnect();
-      };
-      osc.start(now);
-      osc.stop(now + 0.2);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.onended = () => {
+          try {
+            osc.disconnect();
+            gain.disconnect();
+          } catch (_) {}
+        };
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } catch (_) {}
     }
 
     playPaperBurn() {
@@ -289,23 +324,25 @@
     }
 
     playFortuneShake() {
-      if (!this.enabled || !this.ctx || !this.master || document.hidden) return;
+      if (!this.ensureReady()) return;
       // Wooden bamboo clicks
       for (let i = 0; i < 6; i++) {
         setTimeout(() => {
-          if (!this.enabled || !this.ctx) return;
-          const now = this.ctx.currentTime;
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(320 + (i % 3) * 65, now);
-          gain.gain.setValueAtTime(0.08, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-          osc.connect(gain);
-          gain.connect(this.master);
-          osc.onended = () => { osc.disconnect(); gain.disconnect(); };
-          osc.start(now);
-          osc.stop(now + 0.06);
+          if (!this.ensureReady()) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(320 + (i % 3) * 65, now);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+            osc.connect(gain);
+            gain.connect(this.master);
+            osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch (_) {} };
+            osc.start(now);
+            osc.stop(now + 0.06);
+          } catch (_) {}
         }, i * 185);
       }
     }
@@ -336,35 +373,39 @@
     }
 
     playFireworkPop(vol = 0.095, centerFreq = 650) {
-      if (!this.enabled || !this.ctx || !this.master || document.hidden) return;
-      const now = this.ctx.currentTime;
-      const bufferSize = Math.floor(this.ctx.sampleRate * 0.24);
-      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.22));
-      }
+      if (!this.ensureReady()) return;
+      try {
+        const now = this.ctx.currentTime;
+        const bufferSize = Math.floor(this.ctx.sampleRate * 0.24);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.22));
+        }
 
-      const noise = this.ctx.createBufferSource();
-      noise.buffer = buffer;
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
 
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(centerFreq + (Math.random() - 0.5) * 280, now);
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(centerFreq + (Math.random() - 0.5) * 280, now);
 
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.23);
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.23);
 
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.master);
-      noise.onended = () => {
-        noise.disconnect();
-        filter.disconnect();
-        gain.disconnect();
-      };
-      noise.start(now);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        noise.onended = () => {
+          try {
+            noise.disconnect();
+            filter.disconnect();
+            gain.disconnect();
+          } catch (_) {}
+        };
+        noise.start(now);
+      } catch (_) {}
     }
 
     playCheerChime() {

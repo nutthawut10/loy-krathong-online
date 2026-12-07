@@ -154,6 +154,8 @@
   const ctx = canvas.getContext('2d', { alpha: false });
   const riverLayer = document.getElementById('riverLayer');
   const headerSubStatus = document.getElementById('headerSubStatus');
+  const syncStatusPill = document.getElementById('syncStatusPill');
+  const syncStatusLabel = document.getElementById('syncStatusLabel');
   const skyHintEl = document.getElementById('skyHint');
   const skyHintText = document.getElementById('skyHintText');
   const toastEl = document.getElementById('toast');
@@ -428,6 +430,11 @@
   let editingSlotIndex = 0;
   let activePopoverSlot = null;
   let liveServerAvailable = false;
+  let isPollingInFlight = false;
+  let consecutivePollFailures = 0;
+  let syncHealthState = 'idle'; // 'idle' | 'live' | 'reconnecting' | 'offline'
+  let hasNotifiedDisconnect = false;
+  let burnRevealTimer = null;
   let lastHandledSignalId = '';
   const seenLiveFeedIds = new Set();
   let igNoteCursor = 0;
@@ -866,7 +873,7 @@
       }
       if (lobbyRoomName) lobbyRoomName.value = '';
       saveLocalState(true);
-      updateSyncStatusText();
+      handleSyncSuccess();
       closeRoomLobby();
       initLanterns();
       syncRiverDOMWithState(-1);
@@ -957,7 +964,7 @@
       if (lobbyJoinCode) lobbyJoinCode.value = '';
       hasLegacyPierToken = false;
       saveLocalState(true);
-      updateSyncStatusText();
+      handleSyncSuccess();
       closeRoomLobby();
       initLanterns();
       syncRiverDOMWithState(-1);
@@ -1002,6 +1009,7 @@
     syncRiverDOMWithState(-1);
     updateHUDAndActions();
     syncPersistentIgNoteDock({ jumpToLatest: true, pulse: false });
+    setSyncHealth('idle');
     openRoomLobby('create');
     showToast(typeof customMessage === 'string' && customMessage ? customMessage : 'ออกจากห้องแล้ว เลือกสร้างหรือเข้าห้องใหม่ได้เลย');
   }
@@ -1118,6 +1126,63 @@
     }
   }
 
+  function setSyncHealth(nextState) {
+    syncHealthState = nextState;
+    if (!syncStatusPill || !syncStatusLabel) return;
+    if (!hasActiveRoom() || window.location.protocol === 'file:' || nextState === 'idle') {
+      syncStatusPill.classList.add('is-hidden');
+      syncStatusPill.classList.remove('is-live', 'is-reconnecting', 'is-offline');
+      return;
+    }
+    syncStatusPill.classList.remove('is-hidden', 'is-live', 'is-reconnecting', 'is-offline');
+    if (nextState === 'live') {
+      syncStatusPill.classList.add('is-live');
+      syncStatusLabel.textContent = 'สด';
+      syncStatusPill.title = 'เชื่อมต่อห้องแบบเรียลไทม์แล้ว';
+    } else if (nextState === 'reconnecting') {
+      syncStatusPill.classList.add('is-reconnecting');
+      syncStatusLabel.textContent = 'กำลังต่อ...';
+      syncStatusPill.title = 'การเชื่อมต่อสะดุด กำลังลองเชื่อมต่อใหม่';
+    } else {
+      syncStatusPill.classList.add('is-offline');
+      syncStatusLabel.textContent = 'ออฟไลน์';
+      syncStatusPill.title = 'ขาดการเชื่อมต่ออินเทอร์เน็ต กำลังรอเชื่อมต่อใหม่';
+    }
+  }
+
+  function handleSyncSuccess() {
+    const wasDegraded = hasNotifiedDisconnect || syncHealthState === 'reconnecting' || syncHealthState === 'offline';
+    consecutivePollFailures = 0;
+    hasNotifiedDisconnect = false;
+    liveServerAvailable = true;
+    setSyncHealth('live');
+    updateSyncStatusText();
+    if (wasDegraded && hasActiveRoom()) {
+      showToast('กลับมาเชื่อมต่อห้องแบบเรียลไทม์แล้ว');
+    }
+  }
+
+  function handleSyncFailure() {
+    if (!hasActiveRoom() || window.location.protocol === 'file:') return;
+    consecutivePollFailures += 1;
+    const isNavigatorOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (isNavigatorOffline) {
+      setSyncHealth('offline');
+      if (!hasNotifiedDisconnect) {
+        hasNotifiedDisconnect = true;
+        showToast('ออฟไลน์อยู่ — จะซิงค์ห้องให้อัตโนมัติเมื่อกลับมาออนไลน์');
+      }
+      return;
+    }
+    if (consecutivePollFailures >= 2) {
+      setSyncHealth('reconnecting');
+      if (!hasNotifiedDisconnect) {
+        hasNotifiedDisconnect = true;
+        showToast('การเชื่อมต่อสะดุด กำลังเชื่อมต่อห้องใหม่อัตโนมัติ...');
+      }
+    }
+  }
+
   async function pushRoomStateToServer() {
     if (window.location.protocol === 'file:' || !hasActiveRoom()) return;
     const targetRoomId = pierState.roomId;
@@ -1139,8 +1204,7 @@
         return;
       }
       if (res.ok) {
-        liveServerAvailable = true;
-        updateSyncStatusText();
+        handleSyncSuccess();
         const merged = await res.json().catch(() => null);
         if (merged && merged.roomId === pierState.roomId) {
           const prevSlotsJson = JSON.stringify(pierState.slots);
@@ -1154,23 +1218,37 @@
             applyRemoteRoomState(merged, { fromPush: true });
           }
         }
+      } else if (res.status >= 500 || res.status === 429) {
+        handleSyncFailure();
       }
-    } catch (_) {}
+    } catch (_) {
+      handleSyncFailure();
+    }
   }
 
   async function pollRoomStateFromServer() {
-    if (window.location.protocol === 'file:' || !hasActiveRoom()) return;
+    if (window.location.protocol === 'file:' || !hasActiveRoom() || document.hidden || isPollingInFlight) return;
     const targetRoomId = pierState.roomId;
+    isPollingInFlight = true;
     try {
-      const res = await fetch(`/api/room?id=${encodeURIComponent(targetRoomId)}`, {
+      const sinceQuery = lastServerRev > 0 ? `&sinceRev=${encodeURIComponent(String(lastServerRev))}` : '';
+      const res = await fetch(`/api/room?id=${encodeURIComponent(targetRoomId)}${sinceQuery}`, {
         cache: 'no-store'
       });
-      if (!res.ok || pierState.roomId !== targetRoomId) return;
-      liveServerAvailable = true;
-      updateSyncStatusText();
+      if (pierState.roomId !== targetRoomId) return;
+      if (res.status === 304) {
+        handleSyncSuccess();
+        return;
+      }
+      if (!res.ok) {
+        if (res.status >= 500 || res.status === 429) handleSyncFailure();
+        return;
+      }
+      handleSyncSuccess();
 
-      const remote = await res.json();
+      const remote = await res.json().catch(() => null);
       if (!remote) return;
+      if (remote.unchanged) return;
       if (remote.deleted && isAdminRoom()) {
         leaveAdminRoom('ห้องนี้ถูกลบโดยผู้ดูแลแล้ว กลับมาที่ท่าน้ำส่วนตัว');
         return;
@@ -1186,7 +1264,11 @@
       if (revAdvanced || epochAdvanced || statusChanged || nameChanged || capChanged) {
         applyRemoteRoomState(remote, { fromPush: false });
       }
-    } catch (_) {}
+    } catch (_) {
+      handleSyncFailure();
+    } finally {
+      isPollingInFlight = false;
+    }
   }
 
   function updateSyncStatusText() {
@@ -1200,11 +1282,33 @@
   // General UI & Sound Helpers
   // =========================================================================
   function escapeHtml(str) {
-    return String(str)
+    return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function syncBodyModalLock() {
+    const anyModalOpen = [creatorModal, momentModal, burnModal, fortuneModal, lanternModal, inviteIntroOverlay].some(
+      (el) => el && el.classList.contains('is-open')
+    );
+    document.body.classList.toggle('modal-open', anyModalOpen);
+  }
+
+  function flashButtonCopied(btn, copiedLabel = 'คัดลอกแล้ว ✓') {
+    if (!btn) return;
+    if (!btn.dataset.origLabel) {
+      btn.dataset.origLabel = btn.textContent;
+    }
+    clearTimeout(btn._copyResetTimer);
+    btn.classList.add('is-copied');
+    btn.textContent = copiedLabel;
+    btn._copyResetTimer = setTimeout(() => {
+      btn.classList.remove('is-copied');
+      if (btn.dataset.origLabel) btn.textContent = btn.dataset.origLabel;
+    }, 1800);
   }
 
   function showToast(message) {
@@ -1496,11 +1600,13 @@
 
     inviteIntroOverlay.setAttribute('aria-hidden', 'false');
     inviteIntroOverlay.classList.add('is-open');
+    syncBodyModalLock();
   }
 
   function acceptInvitationIntro() {
     inviteIntroOverlay.classList.remove('is-open');
     inviteIntroOverlay.setAttribute('aria-hidden', 'true');
+    syncBodyModalLock();
 
     if (window.SoundFX && !window.SoundFX.enabled) {
       const isOn = window.SoundFX.toggle(true);
@@ -1645,6 +1751,10 @@
         (getMyOwnedSlotIdx() === -1 && invitedRecipientName) ||
         (cap === 2 && firstEmpty === 1 && pierState.friendInviteName) ||
         '';
+      const labelText = guestSpotName
+        ? `+ ที่ว่างของ ${guestSpotName}`
+        : `+ วางกระทงใบที่ ${firstEmpty + 1} ตรงนี้`;
+      spot.setAttribute('aria-label', labelText);
       const label = guestSpotName
         ? `+ ที่ว่างของ ${escapeHtml(guestSpotName)}`
         : `+ วางกระทงใบที่ ${firstEmpty + 1} ตรงนี้`;
@@ -3353,11 +3463,13 @@
     selectCreatorSlot(targetSlot);
     creatorModal.setAttribute('aria-hidden', 'false');
     creatorModal.classList.add('is-open');
+    syncBodyModalLock();
   }
 
   function closeCreatorModal() {
     creatorModal.classList.remove('is-open');
     creatorModal.setAttribute('aria-hidden', 'true');
+    syncBodyModalLock();
   }
 
   function renderWishHelper() {
@@ -4239,11 +4351,13 @@
     switchMomentModalTab(defaultTab);
     momentModal.setAttribute('aria-hidden', 'false');
     momentModal.classList.add('is-open');
+    syncBodyModalLock();
   }
 
   function closeMomentModal() {
     momentModal.classList.remove('is-open');
     momentModal.setAttribute('aria-hidden', 'true');
+    syncBodyModalLock();
   }
 
   function canvasToPngBlob(canvasEl) {
@@ -4264,15 +4378,21 @@
     resetBurnStage();
     burnModal.setAttribute('aria-hidden', 'false');
     burnModal.classList.add('is-open');
+    syncBodyModalLock();
   }
 
   function closeBurnModal() {
+    clearTimeout(burnRevealTimer);
+    burnRevealTimer = null;
     burnModal.classList.remove('is-open');
     burnModal.setAttribute('aria-hidden', 'true');
     isBurnAnimating = false;
+    syncBodyModalLock();
   }
 
   function resetBurnStage() {
+    clearTimeout(burnRevealTimer);
+    burnRevealTimer = null;
     isPaperBurnedState = false;
     isBurnAnimating = false;
     burnParticles = [];
@@ -4321,7 +4441,9 @@
     // Also release golden stardust glints on the main river scene
     spawnWaterGlints(width * 0.5, horizonY + 40, 18);
 
-    setTimeout(() => {
+    clearTimeout(burnRevealTimer);
+    burnRevealTimer = setTimeout(() => {
+      if (!isPaperBurnedState) return;
       burnPaperCard.classList.add('is-hidden');
       burnSuccessMsg.classList.remove('is-hidden');
     }, 1050);
@@ -4401,11 +4523,13 @@
 
     fortuneModal.setAttribute('aria-hidden', 'false');
     fortuneModal.classList.add('is-open');
+    syncBodyModalLock();
   }
 
   function closeFortuneModal() {
     fortuneModal.classList.remove('is-open');
     fortuneModal.setAttribute('aria-hidden', 'true');
+    syncBodyModalLock();
   }
 
   function showFortuneResultUI(ft) {
@@ -4461,11 +4585,13 @@
     closeAllPopovers();
     lanternModal.setAttribute('aria-hidden', 'false');
     lanternModal.classList.add('is-open');
+    syncBodyModalLock();
   }
 
   function closeLanternModal() {
     lanternModal.classList.remove('is-open');
     lanternModal.setAttribute('aria-hidden', 'true');
+    syncBodyModalLock();
   }
 
   function closeAllPopovers() {
@@ -5098,6 +5224,7 @@
     if (blob && navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
       try {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        flashButtonCopied(btnCopyCardImage, 'คัดลอกรูปภาพแล้ว ✓');
         showToast('คัดลอกรูปภาพแล้ว กดวาง (Ctrl+V) ส่งในแชทได้เลย');
         return;
       } catch (_) {}
@@ -5144,11 +5271,13 @@
     if (navigator.clipboard && navigator.clipboard.writeText) {
       try {
         await navigator.clipboard.writeText(link);
+        flashButtonCopied(btnCopyInviteLink, 'คัดลอกแล้ว ✓');
         showToast(okMsg);
         return;
       } catch (_) {}
     }
     shareUrlOutput.select();
+    flashButtonCopied(btnCopyInviteLink, 'เลือกลิงก์แล้ว');
     showToast('เลือกลิงก์แล้ว กดคัดลอกส่งให้เพื่อนได้เลย');
   });
 
@@ -5217,19 +5346,20 @@
   }
 
   btnResetRiver.addEventListener('click', () => {
+    resetTransientRoomUI({ keepRecipient: false });
     pierState = createFreshLocalState();
     lastServerRev = 0;
-    riverEntities.length = 0;
+    lastHandledSignalId = '';
     isInvitedGuestView = false;
     myDefaultRoleIdx = 0;
     if (window.history && window.history.replaceState) {
       window.history.replaceState({}, '', window.location.pathname);
     }
     saveLocalState();
-    closeMomentModal();
-    closeAllPopovers();
+    initLanterns();
     syncRiverDOMWithState(-1);
     updateHUDAndActions();
+    syncPersistentIgNoteDock({ jumpToLatest: true, pulse: false });
     showToast('ล้างข้อมูลท่าน้ำเรียบร้อย พร้อมเริ่มต้นใหม่');
   });
 
@@ -5240,11 +5370,33 @@
       closeBurnModal();
       closeFortuneModal();
       closeLanternModal();
+      if (inviteIntroOverlay && inviteIntroOverlay.classList.contains('is-open')) {
+        inviteIntroOverlay.classList.remove('is-open');
+        inviteIntroOverlay.setAttribute('aria-hidden', 'true');
+        syncBodyModalLock();
+      }
       closeAllPopovers();
       if (document.body.classList.contains('zen-mode')) {
         document.body.classList.remove('zen-mode');
         btnExitZen.classList.add('is-hidden');
       }
+    }
+  });
+
+  window.addEventListener('offline', () => {
+    if (hasActiveRoom()) {
+      setSyncHealth('offline');
+      if (!hasNotifiedDisconnect) {
+        hasNotifiedDisconnect = true;
+        showToast('ออฟไลน์อยู่ — จะซิงค์ห้องให้อัตโนมัติเมื่อกลับมาออนไลน์');
+      }
+    }
+  });
+
+  window.addEventListener('online', () => {
+    if (hasActiveRoom()) {
+      setSyncHealth('reconnecting');
+      pollRoomStateFromServer();
     }
   });
 

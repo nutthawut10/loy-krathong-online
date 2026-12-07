@@ -42,17 +42,50 @@
   <!-- DASHBOARD -->
   <div id="dashView" class="dash-view is-hidden">
     <header class="dash-header">
-      <div class="dash-title">
-        <h1>ห้องลอยกระทง</h1>
-        <p id="dashSummary">กำลังโหลด...</p>
+      <div class="dash-brand">
+        <div class="dash-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <path d="M14 4C16.2 7.4 16.2 10.6 14 12.2C11.8 10.6 11.8 7.4 14 4Z" fill="#F5C97B" />
+            <path d="M5 17.5C8.2 14.5 11.4 15.2 14 18.5C16.6 15.2 19.8 14.5 23 17.5C20.4 21.6 17.3 23 14 23C10.7 23 7.6 21.6 5 17.5Z" stroke="#E8C98E" stroke-width="1.5" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="dash-title">
+          <h1>จัดการห้องลอยกระทง</h1>
+          <p id="dashSummary">กำลังโหลดข้อมูล...</p>
+        </div>
       </div>
       <div class="dash-header-actions">
-        <a class="btn btn-ghost" href="/" target="_blank" rel="noopener">เปิดหน้าลอยกระทง</a>
+        <button id="btnRefresh" type="button" class="btn btn-ghost" aria-label="รีเฟรชรายการห้อง">รีเฟรช</button>
+        <a class="btn btn-ghost" href="/" target="_blank" rel="noopener noreferrer">เปิดหน้าลอยกระทง</a>
         <button id="btnLogout" type="button" class="btn btn-ghost">ออกจากระบบ</button>
       </div>
     </header>
 
     <main class="dash-main">
+      <!-- KPI Summary Strip -->
+      <section class="kpi-grid" aria-label="สรุปภาพรวมห้อง">
+        <article class="kpi-card">
+          <span class="kpi-label">ห้องทั้งหมด</span>
+          <strong id="kpiTotalRooms" class="kpi-value">0</strong>
+          <span class="kpi-sub">ห้องที่สร้างไว้ในระบบ</span>
+        </article>
+        <article class="kpi-card kpi-open">
+          <span class="kpi-label">เปิดรับอยู่</span>
+          <strong id="kpiOpenRooms" class="kpi-value">0</strong>
+          <span class="kpi-sub">พร้อมรับผู้เข้าร่วม</span>
+        </article>
+        <article class="kpi-card kpi-closed">
+          <span class="kpi-label">ปิดแล้ว</span>
+          <strong id="kpiClosedRooms" class="kpi-value">0</strong>
+          <span class="kpi-sub">งดรับผู้เข้าร่วมใหม่</span>
+        </article>
+        <article class="kpi-card kpi-gold">
+          <span class="kpi-label">กระทงที่ลอยแล้ว</span>
+          <strong id="kpiActiveKrathongs" class="kpi-value">0</strong>
+          <span id="kpiCapacitySub" class="kpi-sub">จากทั้งหมด 0 ช่อง</span>
+        </article>
+      </section>
+
       <!-- Create room -->
       <section class="panel create-panel" aria-labelledby="createTitle">
         <h2 id="createTitle">สร้างห้องใหม่</h2>
@@ -87,15 +120,42 @@
       <!-- Room list -->
       <section class="panel" aria-labelledby="listTitle">
         <div class="list-head">
-          <h2 id="listTitle">ห้องทั้งหมด</h2>
-          <div class="filter" role="tablist" aria-label="กรองห้อง">
-            <button type="button" class="filter-btn active" data-filter="all" role="tab" aria-selected="true">ทั้งหมด</button>
-            <button type="button" class="filter-btn" data-filter="open" role="tab" aria-selected="false">เปิดอยู่</button>
-            <button type="button" class="filter-btn" data-filter="closed" role="tab" aria-selected="false">ปิดแล้ว</button>
+          <div class="list-title-wrap">
+            <h2 id="listTitle">รายการห้อง</h2>
+            <span id="listCount" class="count-pill">0 ห้อง</span>
           </div>
         </div>
+
+        <div class="toolbar" role="search" aria-label="ค้นหาและกรองห้อง">
+          <div class="search-box">
+            <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
+              <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <input id="roomSearch" type="search" placeholder="ค้นหาชื่อห้องหรือรหัสห้อง..." aria-label="ค้นหาชื่อห้องหรือรหัสห้อง" autocomplete="off" />
+            <button id="btnClearSearch" type="button" class="search-clear is-hidden" aria-label="ล้างคำค้นหา">×</button>
+          </div>
+
+          <div class="filter-groups">
+            <div class="filter-group" role="group" aria-label="กรองตามสถานะห้อง">
+              <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true">ทั้งหมด</button>
+              <button type="button" class="filter-btn" data-filter="open" aria-pressed="false">เปิดอยู่</button>
+              <button type="button" class="filter-btn" data-filter="closed" aria-pressed="false">ปิดแล้ว</button>
+            </div>
+
+            <div class="filter-group" role="group" aria-label="กรองตามขนาดห้อง">
+              <button type="button" class="cap-filter-btn active" data-cap-filter="all" aria-pressed="true">ทุกขนาด</button>
+              <button type="button" class="cap-filter-btn" data-cap-filter="2" aria-pressed="false">2 กระทง</button>
+              <button type="button" class="cap-filter-btn" data-cap-filter="4" aria-pressed="false">4 กระทง</button>
+            </div>
+          </div>
+        </div>
+
         <div id="roomList" class="room-list" aria-live="polite"></div>
-        <p id="emptyState" class="empty-state is-hidden">ยังไม่มีห้อง สร้างห้องแรกได้จากแบบฟอร์มด้านบน</p>
+        <div id="emptyState" class="empty-state is-hidden">
+          <p id="emptyStateText">ยังไม่มีห้อง สร้างห้องแรกได้จากแบบฟอร์มด้านบน</p>
+          <button id="btnResetFilters" type="button" class="btn btn-sm is-hidden">ล้างตัวกรองทั้งหมด</button>
+        </div>
       </section>
     </main>
     <footer class="dev-credit dash-credit">dev. by Quety Nutthawut</footer>
